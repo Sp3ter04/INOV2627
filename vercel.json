@@ -2,8 +2,38 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "outputDirectory": "public",
   "rewrites": [
-    {"source":"/votar","destination":"/votar.html"},{"source":"/votar/","destination":"/votar.html"},
-    {"source":"/membro","destination":"/membro.html"},{"source":"/membro/","destination":"/membro.html"},
+    {
+      "source": "/startup",
+      "destination": "/startup.html"
+    },
+    {
+      "source": "/startup/",
+      "destination": "/startup.html"
+    },
+    {
+      "source": "/coordenador/startups",
+      "destination": "/startups.html"
+    },
+    {
+      "source": "/coordenador/startups/",
+      "destination": "/startups.html"
+    },
+    {
+      "source": "/votar",
+      "destination": "/votar.html"
+    },
+    {
+      "source": "/votar/",
+      "destination": "/votar.html"
+    },
+    {
+      "source": "/membro",
+      "destination": "/membro.html"
+    },
+    {
+      "source": "/membro/",
+      "destination": "/membro.html"
+    },
     {
       "source": "/juri",
       "destination": "/app.html"

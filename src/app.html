@@ -814,7 +814,7 @@ function restoreFields(root,list){
 document.addEventListener("focusout",()=>setTimeout(()=>{if(S.pendingRender&&!editing()){S.pendingRender=false;render();}},0));
 
 const VIEWS=[{id:"geral",l:"Visão geral",c:"#fff"},{sep:1},{id:"hub",l:"Bootcamp",c:"var(--p-hub)"},{id:"kpis",l:"KPIs dos membros",c:"var(--ok)"},{sep:1},{id:"mbr",l:"MBR mensal",c:"var(--brand-2)"},{id:"defs",l:"Definições",c:"transparent"}];
-function renderNav(){document.getElementById("nav").innerHTML=VIEWS.filter(v=>S.isOwner||v.id==="hub").map(v=>v.sep?'<div class="sep"></div>':`<button type="button" data-go="${v.id}" ${S.view===v.id?'aria-current="page"':""}><span class="dot" style="background:${v.c}"></span>${v.l}</button>`).join("");}
+function renderNav(){document.getElementById("nav").innerHTML=VIEWS.filter(v=>S.isOwner||v.id==="hub").map(v=>v.sep?'<div class="sep"></div>':`<button type="button" data-go="${v.id}" ${S.view===v.id?'aria-current="page"':""}><span class="dot" style="background:${v.c}"></span>${v.l}</button>`).join("")+(S.isOwner&&location.hostname!=="claude.ai"&&/vercel\.app$|localhost/.test(location.hostname)?`<div class="sep"></div><button type="button" onclick="location.href='/coordenador/startups'"><span class="dot" style="background:var(--ok)"></span>Startups (acompanhamento)</button>`:"");}
 function render(){
   renderNav();
   const m=document.getElementById("main");const y=window.scrollY;
