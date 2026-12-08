@@ -26,7 +26,7 @@ const num = v => { const t = String(v == null ? "" : v).trim().replace(/\s/g, ""
 const clone = o => JSON.parse(JSON.stringify(o));
 
 /* ---------- dados da startup aberta ---------- */
-const LISTA = { st_kpi: "kpi", st_def: "def", st_orc: "orc", st_com: "com", st_eval: "ev" };
+const LISTA = { st_kpi: "kpi", st_def: "def", st_orc: "orc", st_com: "com", st_eval: "ev", st_cal: "cal" };
 const L = col => st[LISTA[col]].filter(x => x.startupId === W.sid());
 const setL = (col, d) => { const k = LISTA[col]; st[k] = st[k].filter(x => x.id !== d.id).concat(d); };
 const delL = (col, id) => { const k = LISTA[col]; st[k] = st[k].filter(x => x.id !== id); };
@@ -40,6 +40,13 @@ function salvar(col, d, ms) {
   TMR[col + d.id] = setTimeout(async () => { try { await gravar(col, d); toast("Guardado."); } catch (x) { toast("Não foi possível guardar: " + x.message, true); } }, ms == null ? 600 : ms);
 }
 const saveDef = d => salvar("st_def", d);
+const encDe = (D, e) => { const l = (D.encarregue || {})[e]; if (Array.isArray(l)) return l; const f = (D.funcoes || {})[e]; return f ? [{ id: "legacy", t: f }] : []; };
+const podeEnc = e => W.coord || W.gp() || lc(e) === lc(W.email());
+function encHtml(D, e, can) {
+  const l = encDe(D, e);
+  return `<div class="enc" data-e="${esc(e)}">${l.map(x => `<div class="row" data-i="${esc(x.id)}" style="margin:0 0 4px">${can ? inp('data-w="en" placeholder="Ex.: protótipo da app, entrevistas, contactos"', x.t, "wd") + `<button type="button" class="lnk" data-wc="endel" aria-label="Tirar">✕</button>` : `<span>• ${esc(x.t)}</span>`}</div>`).join("")}${can ? `<button type="button" data-wc="enadd">+ Adicionar</button>` : l.length ? "" : `<span class="note">·</span>`}</div>`;
+}
+const encSave = (D, e, l) => { D.encarregue = Object.assign({}, D.encarregue || {}, { [e]: l }); D.funcoes = Object.assign({}, D.funcoes || {}, { [e]: l.map(x => x.t).filter(Boolean).join("; ") }); saveDef(D); };
 const nomes = () => (W.cfg().equipa || []).map(m => m.nome);
 const inp = (attrs, v, cls) => `<input class="c ${cls || ""}" ${attrs} value="${esc(v == null ? "" : v)}">`;
 const sel = (attrs, opts, cur, cls) => `<select class="c ${cls || ""}" ${attrs}>${opts.map(o => { const [v, l] = Array.isArray(o) ? o : [o, o]; return `<option value="${esc(v)}" ${String(v) === String(cur == null ? "" : cur) ? "selected" : ""}>${esc(l)}</option>`; }).join("")}</select>`;
@@ -55,11 +62,12 @@ async function gh(path) {
   if (!r.ok) throw new Error("GitHub respondeu " + r.status);
   return r.json();
 }
+const resumoTxt = (s, n) => { const t = String(s || "").replace(/<!--[\s\S]*?-->/g, " ").replace(/```[\s\S]*?```/g, " ").replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/https?:\/\/\S+/g, "").replace(/^\s*[-*] \[[ xX]\].*$/gm, "").replace(/[#>*_`~|]/g, "").replace(/\s+/g, " ").trim(); return t.length > (n || 240) ? t.slice(0, n || 240).replace(/\s+\S*$/, "") + "…" : t; };
 async function ghPeriodo(repo, de, ate) {
   const na = x => x && new Date(x) >= de && new Date(x) < ate;
   const [pulls, commits] = await Promise.all([gh(`/repos/${repo}/pulls?state=all&sort=updated&direction=desc&per_page=50`), gh(`/repos/${repo}/commits?since=${de.toISOString()}&until=${ate.toISOString()}&per_page=100`)]);
   const prs = pulls.filter(p => na(p.created_at) || na(p.merged_at) || na(p.closed_at) || na(p.updated_at))
-    .map(p => ({ n: p.number, t: p.title, u: p.html_url, by: p.user ? p.user.login : "", estado: p.merged_at ? "merged" : p.draft ? "draft" : p.state, criado: na(p.created_at), merged: na(p.merged_at) }));
+    .map(p => ({ n: p.number, t: p.title, u: p.html_url, by: p.user ? p.user.login : "", estado: p.merged_at ? "merged" : p.draft ? "draft" : p.state, criado: na(p.created_at), merged: na(p.merged_at), corpo: resumoTxt(p.body), em: p.merged_at || p.created_at }));
   const porAutor = {}; commits.forEach(c => { const a = c.author ? c.author.login : (c.commit.author || {}).name || "?"; porAutor[a] = (porAutor[a] || 0) + 1; });
   const ult = commits[0] && commits[0].commit && commits[0].commit.author ? commits[0].commit.author.date : "";
   return { prs, commits: commits.length, porAutor, ultimo: ult };
@@ -188,7 +196,19 @@ function evBloco(e) {
 const pEventos = () => `<div class="card"><h2>Checkpoints e eventos</h2><p class="note">Pontuações e feedback de cada checkpoint e evento. Só a vossa equipa e o coordenador veem isto.</p></div>` + [...EV].reverse().filter(e => diasAte(e.data) < 0).concat(EV.filter(e => diasAte(e.data) >= 0)).map(evBloco).join("");
 
 /* ====================== MVP ====================== */
+function pPRs() {
+  const repo = repoDe(W.cfg().repo), e = W.ext(), x = e && e.g, g = x && x.v;
+  const topo = `<div class="row" style="margin:0 0 6px"><h2 style="margin:0">Pull requests</h2>${repo ? `<a href="https://github.com/${esc(repo)}" target="_blank" rel="noopener">${esc(repo)}</a>` : ""}<span class="sp"></span>${repo ? `<button type="button" class="pri" data-wc="ext">Ver PRs</button>` : ""}</div>${semNav(st.sem)}`;
+  if (!repo) return `<div class="card">${topo}<div class="empty">Ainda não há repositório. Junta-o em Definições.</div></div>`;
+  if (!x) return `<div class="card">${topo}<p class="note">Carrega em «Ver PRs» para ver as PRs desta semana.</p></div>`;
+  if (x.carregar) return `<div class="card">${topo}<p class="note">A carregar…</p></div>`;
+  if (x.erro) return `<div class="card">${topo}<p class="note" style="color:var(--bad)">${esc(x.erro)}</p></div>`;
+  const merged = g.prs.filter(p => p.estado === "merged").length, abertas = g.prs.filter(p => p.estado === "open" || p.estado === "draft").length;
+  return `<div class="card">${topo}<p style="margin-top:8px"><span class="big">${g.prs.length}</span> PRs <span class="note">· ${merged} com merge · ${abertas} abertas</span></p>
+   ${g.prs.length ? `<ul class="acl prs">${g.prs.map(p => `<li><a href="${esc(p.u)}" target="_blank" rel="noopener">#${p.n} ${esc(p.t)}</a> <span class="pill ${p.estado === "merged" ? "ok" : p.estado === "open" ? "" : "mut"}">${esc(p.estado)}</span> <span class="note">${esc(p.by)}${p.em ? " · " + fDH(p.em) : ""}</span><div class="prx">${p.corpo ? esc(p.corpo) : `<span class="note">Sem descrição.</span>`}</div></li>`).join("")}</ul>` : `<p class="note">Sem PRs nesta semana.</p>`}</div>`;
+}
 function pMvp() {
+  if (W.coord) return pPRs();
   const D = defDoc(), lvl = D.proto || 0, mvp = EV.find(e => e.id === "mvp"), repo = repoDe(W.cfg().repo), e = W.ext(), ml = D.mvp || [];
   return `<div class="card"><h2>Evolução do protótipo</h2><p class="note">Carrega na fase em que a startup está. MVP Day: <b>${fD(mvp.data)}</b> (${diasAte(mvp.data) < 0 ? "já passou" : "daqui a " + diasAte(mvp.data) + " dias"}).</p>
    <div class="steps">${PROTO.map((p, i) => `<button type="button" class="${i < lvl ? "done" : i === lvl ? "cur" : ""}" data-wc="proto" data-v="${i}">${i + 1}. ${esc(p)}</button>`).join("")}</div>
@@ -226,15 +246,40 @@ function pEquipa() {
   const ed = m => W.coord || W.gp() || lc(m.email) === lc(W.email()) ? "" : "readonly";
   return `<div class="card"><h2>Equipa e responsabilidades</h2><p class="note">Quem é o GP (gestor de projeto) e no que cada pessoa está a trabalhar agora. Cada um edita a sua linha; o GP e o coordenador editam todas.</p>
    <div class="tw"><table class="sheet"><thead><tr><th>Membro</th><th>Papel</th><th>Está encarregue de (agora)</th><th>GitHub</th></tr></thead><tbody>
-   ${eq.map(m => `<tr data-e="${esc(m.email)}"><th>${esc(m.nome)}${m.gp ? ` <span class="pill">GP</span>` : ""}</th><td>${esc(m.gp ? "Gestor de projeto" : papelN(m.papel))}</td><td>${inp(`data-w="fn" data-f="f" placeholder="Ex.: protótipo da app, entrevistas, contactos com clientes" ${ed(m)}`, f[m.email], "wd")}</td><td>${inp(`data-w="fn" data-f="g" placeholder="utilizador" ${ed(m)}`, g[m.email] || m.github)}</td></tr>`).join("")}</tbody></table></div></div>
-  <div class="card"><h2>Site e pitch deck</h2>${geral ? "" : `<p class="note">Só o GP altera estes campos. Para pedires uma alteração, usa «Propor ao GP» no separador Eu.</p>`}
+   ${eq.map(m => `<tr data-e="${esc(m.email)}"><th>${esc(m.nome)}${m.gp ? ` <span class="pill">GP</span>` : ""}</th><td>${esc(m.gp ? "Gestor de projeto" : papelN(m.papel))}</td><td>${encHtml(D, m.email, podeEnc(m.email))}</td><td>${inp(`data-w="fn" data-f="g" placeholder="utilizador" ${ed(m)}`, g[m.email] || m.github)}</td></tr>`).join("")}</tbody></table></div></div>
+  <div class="card"><h2>Site e pitch deck</h2>${geral ? "" : `<p class="note">Só o GP altera estes campos. Podes vê-los aqui; é o GP que os atualiza.</p>`}
    <div class="row2"><div><label>Site</label>${inp(`data-w="sd" data-f="site" placeholder="https://…" ${ro}`, D.site)}${lk(D.site)}</div>
    <div><label>Pitch deck (link)</label>${inp(`data-w="sd" data-f="deck" placeholder="https://…" ${ro}`, D.deck)}${lk(D.deck)}</div></div>
    <div class="row2"><div><label>Pitch deck atualizado em</label>${inp(`data-w="sd" data-f="deckData" type="date" ${ro}`, D.deckData)}</div><div></div></div></div>`;
 }
 
+/* ====================== Calendário ====================== */
+const CAL_K = [["reuniao", "Reunião de departamento"], ["deadline", "Deadline"], ["evento", "Evento"], ["outro", "Outro"]];
+const calK = k => (CAL_K.find(x => x[0] === k) || CAL_K[3])[1];
+const CAL = { mes: mesDe(HOJE), ed: null, dia: null };
+const calItens = () => EV.map(e => ({ id: "ev_" + e.id, data: e.data, titulo: e.nome, inov: true })).concat(L("st_cal").map(x => Object.assign({ eq: true }, x)));
+function pCal() {
+  const m = CAL.mes, p = dOf(m + "-01"), ini = addD(m + "-01", -((p.getDay() + 6) % 7)), todos = calItens(), doMes = todos.filter(x => mesDe(x.data) === m).sort((a, b) => a.data.localeCompare(b.data) || (a.inov ? -1 : 1));
+  const ed = CAL.ed && L("st_cal").find(x => x.id === CAL.ed), f = ed || { data: CAL.dia || HOJE, titulo: "", tipo: "reuniao", nota: "" };
+  let g = ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"].map(x => `<div class="h">${x}</div>`).join("");
+  for (let i = 0; i < 42; i++) {
+    const d = addD(ini, i); if (i >= 35 && mesDe(d) !== m) break;
+    const it = todos.filter(x => x.data === d);
+    g += `<div class="d${mesDe(d) !== m ? " o" : ""}${d === HOJE ? " t" : ""}"><button type="button" class="n" data-wc="caldia" data-d="${d}" aria-label="Adicionar em ${d}">${Number(d.slice(8))}</button>${it.map(x => x.inov ? `<span class="cv inov" title="Inovação">${esc(x.titulo)}</span>` : `<button type="button" class="cv eq" data-wc="caled" data-id="${esc(x.id)}" title="${esc(calK(x.tipo))}">${esc(x.titulo)}</button>`).join("")}</div>`;
+  }
+  return `<div class="card"><div class="row" style="margin:0 0 10px"><h2 style="margin:0">${esc(mesLbl(m))}</h2><span class="sp"></span><button type="button" data-wc="calm" data-d="-1" aria-label="Mês anterior">←</button><button type="button" data-wc="calm" data-d="0">Hoje</button><button type="button" data-wc="calm" data-d="1" aria-label="Mês seguinte">→</button></div>
+   <p class="note" style="margin:0 0 8px"><span class="pill inov">Inovação</span> datas do programa · <span class="pill">Equipa</span> o que a equipa acrescenta (clica para editar)</p><div class="cal">${g}</div></div>
+   <div class="card" id="calf"><h2>${ed ? "Editar" : "Adicionar à agenda"}</h2><p class="note">Reuniões de departamento, prazos para enviar coisas para eventos, o que quiserem. Toda a equipa vê e pode editar.</p>
+    <div class="row2"><div><label for="cal-d">Data</label><input id="cal-d" type="date" value="${esc(f.data)}"></div><div><label for="cal-k">Tipo</label><select id="cal-k">${CAL_K.map(([v, l]) => `<option value="${v}" ${v === f.tipo ? "selected" : ""}>${l}</option>`).join("")}</select></div></div>
+    <label for="cal-t">Título</label><input id="cal-t" value="${esc(f.titulo)}" placeholder="Ex.: Reunião de departamento, enviar pitch deck ao Unicorn Day">
+    <label for="cal-n">Notas</label><textarea id="cal-n" style="min-height:70px" placeholder="Detalhes, links, quem faz o quê">${esc(f.nota || "")}</textarea>
+    <div class="row end">${ed ? `<button type="button" class="danger" data-wc="caldel">Apagar</button><button type="button" data-wc="calcan">Cancelar</button>` : ""}<button type="button" class="pri" data-wc="calsave">${ed ? "Guardar alterações" : "Adicionar"}</button></div></div>
+   <div class="card"><h2>${esc(mesLbl(m))} em lista</h2>${doMes.length ? `<ul class="acl">${doMes.map(x => `<li><b>${fD(x.data)}</b> · ${x.inov ? `<span class="pill inov">Inovação</span>` : `<span class="pill">${esc(calK(x.tipo))}</span>`} ${esc(x.titulo)}${x.eq ? ` <button type="button" class="lnk" data-wc="caled" data-id="${esc(x.id)}">editar</button>` : ""}${x.nota ? `<div class="prx">${brl(x.nota)}</div>` : ""}${x.eq && x.autorNome ? `<div class="note">${esc(x.autorNome)}</div>` : ""}</li>`).join("")}</ul>` : `<div class="empty">Nada marcado neste mês.</div>`}</div>`;
+}
+const sideNav = (grupos, cur) => `<nav class="side" aria-label="Secções">${grupos.map(([g, it]) => `<div class="sg"><div class="sgt">${esc(g)}</div>${it.map(([k, l]) => `<button type="button" data-a="tab" data-t="${k}" ${cur === k ? 'aria-current="page"' : ""}>${esc(l)}</button>`).join("")}</div>`).join("")}</nav>`;
+
 /* ====================== painéis e eventos ====================== */
-const PAINEL = { eventos: pEventos, kpis: pKpis, comercial: pCom, orcamento: pOrc, mvp: pMvp, org: pOrg, equipa: pEquipa };
+const PAINEL = { cal: pCal, eventos: pEventos, kpis: pKpis, comercial: pCom, orcamento: pOrc, mvp: pMvp, org: pOrg, equipa: pEquipa };
 const TABS_W = [["eventos", "Checkpoints e eventos"], ["kpis", "KPIs"], ["comercial", "Comercial"], ["orcamento", "Orçamento"], ["mvp", "MVP"], ["org", "Organização"], ["equipa", "Equipa"]];
 const eDoc = (e, old) => old || { id: W.sid() + "_" + e.id, startupId: W.sid(), evento: e.id, nome: e.nome, data: e.data };
 const rowDoc = (col, id) => { const d = L(col).find(x => x.id === id); return d ? clone(d) : null; };
@@ -258,10 +303,13 @@ const H = {
   ev(t) { const e = EV.find(x => x.id === t.dataset.e), d = clone(eDoc(e, L("st_eval").find(x => x.evento === e.id))); d[t.dataset.f] = t.dataset.f === "budget" ? num(t.value) : t.value; salvar("st_eval", d); },
   mv(t) { const li = t.closest("li"), D = defDoc(), m = (D.mvp || []).find(x => x.id === li.dataset.m); if (!m) return; m[t.dataset.f] = t.type === "checkbox" ? t.checked : t.value.trim(); saveDef(D); if (t.type === "checkbox") W.re(); },
   lk(t) { const tr = t.closest("tr"), D = defDoc(), l = (D.links || []).find(x => x.id === tr.dataset.l); if (!l) return; l[t.dataset.f] = t.value.trim(); saveDef(D); },
+  en(t) { const w = t.closest(".enc"), e = w.dataset.e; if (!podeEnc(e)) return; const D = defDoc(), l = clone(encDe(D, e)), x = l.find(y => y.id === t.closest("[data-i]").dataset.i); if (!x) return; x.t = t.value.trim(); encSave(D, e, l); },
   fn(t) { const tr = t.closest("[data-e]"), D = defDoc(), e = tr.dataset.e; if (!(W.coord || W.gp() || lc(e) === lc(W.email()))) return; D[t.dataset.f === "f" ? "funcoes" : "github"] = Object.assign({}, D[t.dataset.f === "f" ? "funcoes" : "github"] || {}, { [e]: t.value.trim() }); saveDef(D); },
   sd(t) { if (!podeGeral()) return; const D = defDoc(); D[t.dataset.f] = t.value.trim(); if (t.dataset.f === "deck" && D.deck && !D.deckData) D.deckData = HOJE; saveDef(D); if (t.dataset.f === "deck" || t.dataset.f === "nome") W.re(); }
 };
 const HC = {
+  enadd(b) { const e = b.closest(".enc").dataset.e; if (!podeEnc(e)) return; const D = defDoc(), l = clone(encDe(D, e)); l.push({ id: nid("en"), t: "" }); encSave(D, e, l); W.re(); },
+  endel(b) { const e = b.closest(".enc").dataset.e; if (!podeEnc(e)) return; const D = defDoc(), id = b.closest("[data-i]").dataset.i; encSave(D, e, clone(encDe(D, e)).filter(x => x.id !== id)); W.re(); },
   kadd() { const D = defDoc(); D.kpis = (D.kpis || []).concat({ id: nid("k"), tipo: "Específico", comp: "Comercial", prio: "Objetivo Específico", nome: "", meta: "", cp1: "", cp2: "", cp3: "" }); saveDef(D); W.re(); },
   kdel(b) { if (b.dataset.ok !== "1") { b.dataset.ok = "1"; b.textContent = "Apagar?"; return; } const D = defDoc(), id = b.closest("tr").dataset.k, k0 = D.kpis.find(x => x.id === id); if (k0 && !kEdit(k0)) return; D.kpis = D.kpis.filter(x => x.id !== id); saveDef(D); W.re(); },
   kold() { W.kOff = (W.kOff || 0) + 4; W.re(); }, know() { W.kOff = 0; W.re(); },
@@ -272,6 +320,17 @@ const HC = {
   mdel(b) { const D = defDoc(), id = b.closest("li").dataset.m; D.mvp = D.mvp.filter(x => x.id !== id); saveDef(D); W.re(); },
   ladd() { const D = defDoc(); D.links = (D.links || []).concat({ id: nid("l"), nome: "", url: "" }); saveDef(D); W.re(); },
   ldel(b) { const D = defDoc(), id = b.closest("tr").dataset.l; D.links = D.links.filter(x => x.id !== id); saveDef(D); W.re(); },
+  caldia(b) { CAL.dia = b.dataset.d; CAL.ed = null; W.re(); setTimeout(() => { const t = $("#cal-t"); if (t) { t.scrollIntoView({ block: "center" }); t.focus(); } }, 30); },
+  caled(b) { CAL.ed = b.dataset.id; W.re(); setTimeout(() => { const t = $("#calf"); if (t) t.scrollIntoView({ block: "center" }); }, 30); },
+  calcan() { CAL.ed = null; CAL.dia = null; W.re(); },
+  calm(b) { const d = Number(b.dataset.d); if (!d) CAL.mes = mesDe(HOJE); else { const x = dOf(CAL.mes + "-15"); x.setMonth(x.getMonth() + d); CAL.mes = mesDe(ymd(x)); } W.re(); },
+  calsave() {
+    const dt = $("#cal-d").value, t = $("#cal-t").value.trim(); if (!dt || !t) { toast("Põe a data e o título.", true); return; }
+    const old = CAL.ed && L("st_cal").find(x => x.id === CAL.ed), eu = (W.cfg().equipa || []).find(m => lc(m.email) === lc(W.email()));
+    const d = Object.assign(old ? clone(old) : { id: nid("c"), startupId: W.sid(), autorNome: W.coord ? "Coordenador" : (eu ? eu.nome : "") }, { data: dt, titulo: t, tipo: $("#cal-k").value, nota: $("#cal-n").value.trim() });
+    salvar("st_cal", d, 0); CAL.ed = null; CAL.dia = null; CAL.mes = mesDe(dt); W.re();
+  },
+  caldel(b) { if (b.dataset.ok !== "1") { b.dataset.ok = "1"; b.textContent = "Apagar mesmo?"; return; } const id = CAL.ed; if (!id) return; delL("st_cal", id); apagar("st_cal", id).then(() => toast("Apagado.")).catch(x => toast("Não foi possível apagar: " + x.message, true)); CAL.ed = null; W.re(); },
   ext() { W.loadExt(true); }
 };
 document.addEventListener("change", e => { const t = e.target, w = t.dataset && t.dataset.w; if (w && H[w]) H[w](t, e); });

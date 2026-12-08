@@ -12,7 +12,7 @@
 "use strict";
 /* /startup · área da equipa de cada startup do Innovation Hub.
    O login é o mesmo do /membro (a sessão é partilhada). */
-const st = { cfg: null, pds: [], pdsm: [], prop: [], horas: [], atas: [], kpi: [], def: [], orc: [], com: [], ev: [], aval: [], ext: {}, sem: SEM_ATUAL, tab: "eu", edAta: null, mes: mesDe(HOJE), msg: "", load: true };
+const st = { cfg: null, pds: [], pdsm: [], prop: [], horas: [], atas: [], kpi: [], def: [], orc: [], com: [], ev: [], cal: [], aval: [], ext: {}, sem: SEM_ATUAL, tab: "eu", edAta: null, mes: mesDe(HOJE), msg: "", load: true };
 const me = () => S0.ses ? lc(S0.ses.user.email) : "";
 const euNome = () => st.cfg ? nomeDe(st.cfg, me()) : "";
 const sid = () => st.cfg.id;
@@ -43,9 +43,9 @@ async function carregar() {
   st.todas = c.map(x => x.data).sort((a, b) => String(a.marca).localeCompare(String(b.marca)));
   st.cfg = (c.find(x => (x.data.equipa || []).some(m => lc(m.email) === me())) || (adm() ? null : c[0]) || {}).data || null;   // coordenador vê todas: escolhe a do membro
   if (st.cfg) {
-    const [a, v] = await Promise.all([lerDocs(["st_pds", "st_pdsm", "st_prop", "st_horas", "st_atas", "st_kpi", "st_def", "st_orc", "st_com", "st_eval"], "&data->>startupId=eq." + encodeURIComponent(sid())), lerDocs(["st_aval"])]);
+    const [a, v] = await Promise.all([lerDocs(["st_pds", "st_pdsm", "st_prop", "st_horas", "st_atas", "st_kpi", "st_def", "st_orc", "st_com", "st_eval", "st_cal"], "&data->>startupId=eq." + encodeURIComponent(sid())), lerDocs(["st_aval"])]);
     const por = c => a.filter(x => x.col === c).map(x => x.data);
-    st.def = por("st_def"); st.orc = por("st_orc"); st.com = por("st_com"); st.ev = por("st_eval");
+    st.def = por("st_def"); st.orc = por("st_orc"); st.com = por("st_com"); st.ev = por("st_eval"); st.cal = por("st_cal");
     st.pds = por("st_pds"); st.pdsm = por("st_pdsm"); st.prop = por("st_prop"); st.horas = por("st_horas");
     st.atas = a.filter(x => x.col === "st_atas").map(x => x.data).sort((x, y) => String(y.data).localeCompare(String(x.data)));
     st.kpi = a.filter(x => x.col === "st_kpi").map(x => x.data);
@@ -81,8 +81,9 @@ function topo() {
    ${c ? "" : `<a href="/membro">Ideias</a>`}${adm() ? "" : `<button type="button" data-a="out">Sair</button>`}</header>`;
 }
 function tabs() {
-  const T = [["eu", "Eu"], ["semana", "Semana"], ...TABS_W.slice(0, 1), ["atas", "Atas"], ...TABS_W.slice(1), ["aval", "Avaliação de pares"]];
-  return `<nav class="tabs" aria-label="Secções">${T.map(([k, l]) => `<button type="button" data-a="tab" data-t="${k}" ${st.tab === k ? 'aria-current="page"' : ""}>${l}</button>`).join("")}</nav>`;
+  return sideNav([["Dia a dia", [["eu", "Eu"], ["semana", "Semana"], ["cal", "Calendário"], ["atas", "Atas"]]],
+    ["Acompanhamento", [["eventos", "Checkpoints e eventos"], ["kpis", "KPIs"], ["comercial", "Comercial"], ["orcamento", "Orçamento"], ["mvp", "MVP"]]],
+    ["Equipa", [["org", "Organização"], ["equipa", "Equipa"], ["aval", "Avaliação de pares"]]]], st.tab);
 }
 function equipaHtml() {
   return `<p class="note">${(st.cfg.equipa || []).map(m => esc(m.nome) + (m.gp ? " (GP)" : "")).join(" · ")}${st.cfg.repo ? ` · <a href="https://github.com/${esc(st.cfg.repo)}" target="_blank" rel="noopener">GitHub</a>` : ""}${st.cfg.drive ? ` · <a href="${esc(st.cfg.drive)}" target="_blank" rel="noopener">Drive</a>` : ""} · <a href="https://horas-junitec.vercel.app" target="_blank" rel="noopener">Registar horas</a></p>`;
@@ -133,20 +134,16 @@ function semanaHtml() {
 const CAMPOS_PROP = { nome: "Nome da startup", site: "Site", deck: "Pitch deck (link)" };
 function propHtml() {
   const L = st.prop.filter(x => x.startupId === sid()).sort((a, b) => String(b.em).localeCompare(String(a.em)));
-  const pill = x => `<span class="pill ${x.estado === "aprovada" ? "ok" : x.estado === "rejeitada" ? "bad" : "warn"}">${esc(x.estado)}</span>`;
+  const lk = u => /^https?:\/\//.test(u || "") ? `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(u)}</a>` : esc(u || "—");
   const linha = x => `${esc(CAMPOS_PROP[x.campo] || x.campo)}: <b>${esc(x.valor)}</b>${x.motivo ? ` <span class="note">· ${esc(x.motivo)}</span>` : ""}`;
-  if (isGP()) {
+  if (isGP()) {   // já ninguém propõe; só aparecem propostas antigas por decidir
     const pend = L.filter(x => x.estado === "pendente");
-    return `<div class="card"><h2>Para aprovar</h2><p class="note">Os outros membros propõem alterações a itens gerais (nome, site, pitch deck). Tu decides.</p>
-     ${pend.length ? `<ul class="acl">${pend.map(x => `<li>${linha(x)} <span class="note">· ${esc(x.nome)}</span><div class="row"><button type="button" class="pri" data-a="prop-ok" data-id="${esc(x.id)}">Aprovar</button><button type="button" data-a="prop-no" data-id="${esc(x.id)}">Rejeitar</button></div></li>`).join("")}</ul>` : `<p class="note">Nada por aprovar.</p>`}
-     ${L.filter(x => x.estado !== "pendente").length ? `<details><summary class="note">Decididas (${L.filter(x => x.estado !== "pendente").length})</summary><ul class="acl">${L.filter(x => x.estado !== "pendente").slice(0, 10).map(x => `<li>${linha(x)} ${pill(x)}</li>`).join("")}</ul></details>` : ""}</div>`;
+    return pend.length ? `<div class="card"><h2>Para aprovar</h2><p class="note">Propostas antigas de alterações a itens gerais. Tu decides.</p>
+     <ul class="acl">${pend.map(x => `<li>${linha(x)} <span class="note">· ${esc(x.nome)}</span><div class="row"><button type="button" class="pri" data-a="prop-ok" data-id="${esc(x.id)}">Aprovar</button><button type="button" data-a="prop-no" data-id="${esc(x.id)}">Rejeitar</button></div></li>`).join("")}</ul></div>` : "";
   }
-  const minhas = L.filter(x => lc(x.email) === me());
-  return `<form id="propf" class="card"><h2>Propor ao GP</h2><p class="note">O GP aprova as alterações gerais: nome da startup, site e pitch deck. O resto da tua semana é só teu.</p>
-   <div class="row2"><div><label for="pp-c">O que queres mudar</label><select id="pp-c">${Object.entries(CAMPOS_PROP).map(([k, l]) => `<option value="${k}">${l}</option>`).join("")}</select></div><div><label for="pp-v">Novo valor</label><input id="pp-v" required placeholder="Nome, ou link"></div></div>
-   <label for="pp-m">Porquê <span class="note">(opcional)</span></label><input id="pp-m">
-   <div class="row end"><button class="pri">Enviar ao GP</button></div>
-   ${minhas.length ? `<ul class="acl">${minhas.slice(0, 6).map(x => `<li>${linha(x)} ${pill(x)}</li>`).join("")}</ul>` : ""}</form>`;
+  const D = defDoc();
+  return `<div class="card" id="geralro"><h2>A startup</h2><p class="note">Nome, site e pitch deck. Só o GP os altera; tu podes vê-los aqui.</p>
+   <p><b>Nome:</b> ${esc(D.nome || st.cfg.marca)}</p><p><b>Site:</b> ${lk(D.site)}</p><p><b>Pitch deck:</b> ${lk(D.deck)}${D.deckData ? ` <span class="note">· atualizado em ${fD(D.deckData)}</span>` : ""}</p></div>`;
 }
 function euHorasHtml() {
   const rows = horasDaSemana(), c = st.cfg, minhas = rows ? rows.filter(r => lc(r.email) === me()) : null;
@@ -191,7 +188,7 @@ function euHtml() {
   const m = eu() || {}, D = defDoc(), s = st.sem, mine = st.pdsm.find(x => x.id === pdsmId(s)) || {}, fechada = pdsFechado(st.cfg, s), gp = isGP();
   const acs = acoesDe(st.atas).filter(a => lc(a.dono) === lc(euNome()) || lc(a.dono) === me()).filter(a => !a.feito);
   return `<div class="card"><div class="row" style="margin:0 0 6px"><h2 style="margin:0">${esc(euNome() || me())}</h2><span class="pill ${gp ? "" : "mut"}">${esc(papelEu())}</span></div>
-   <div data-e="${esc(m.email || me())}"><div class="row2"><div><label for="eu-f">Estou encarregue de (agora)</label>${inp('id="eu-f" data-w="fn" data-f="f" placeholder="Ex.: protótipo da app, entrevistas, contactos"', (D.funcoes || {})[m.email || me()], "bx")}</div>
+   <div data-e="${esc(m.email || me())}"><div class="row2"><div><label>Estou encarregue de (agora)</label>${encHtml(D, m.email || me(), true)}</div>
    <div><label for="eu-g">O meu utilizador do GitHub</label>${inp('id="eu-g" data-w="fn" data-f="g" placeholder="utilizador"', (D.github || {})[m.email || me()] || m.github, "bx")}</div></div></div>
    ${gp ? `<div class="row2"><div><label for="eu-n">Nome da startup <span class="note">(só o GP altera)</span></label>${inp('id="eu-n" data-w="sd" data-f="nome" placeholder="Nome"', D.nome || st.cfg.marca, "bx")}</div><div></div></div>` : ""}</div>
   <div class="grid">
@@ -216,12 +213,13 @@ function atasHtml() {
    ${st.atas.length ? st.atas.map((a, i) => ataCard(a, i === 0)).join("") : `<div class="empty">Ainda não há atas.</div>`}`;
 }
 function avalHtml() {
-  const outros = (st.cfg.equipa || []).filter(m => lc(m.email) !== me()), m = st.mes;
-  const meses = [mesDe(HOJE), mesAnt(mesDe(HOJE))];
+  const outros = (st.cfg.equipa || []).filter(m => lc(m.email) !== me()), meses = (st.cfg.avalMeses || []).filter(x => MESES_PROG.includes(x)).sort();
+  if (!meses.length) return `<div class="card"><h2>Avaliação de pares</h2><div class="empty">Ainda não há nenhuma avaliação aberta. O coordenador abre cada mês quando for altura de avaliar e aparece aqui.</div></div>`;
+  const m = st.mes = meses.includes(st.mes) ? st.mes : meses[meses.length - 1];
   const feita = e => st.aval.find(a => a.mes === m && lc(a.alvo) === lc(e));
   return `<div class="card"><h2>Avaliação de pares · ${esc(mesLbl(m))}</h2>
    <p>Uma vez por mês, avalia cada colega de 1 (fraco) a 5 (excelente). <b>Só o coordenador vê o que escreves.</b> Os teus colegas não veem as tuas avaliações nem as dos outros.</p>
-   <div class="chips">${meses.map(x => `<button type="button" data-a="mes" data-m="${x}" ${x === m ? 'aria-current="page"' : ""}>${esc(mesLbl(x))}</button>`).join("")}</div>
+   ${meses.length > 1 ? `<div class="chips">${meses.map(x => `<button type="button" data-a="mes" data-m="${x}" ${x === m ? 'aria-current="page"' : ""}>${esc(mesLbl(x))}</button>`).join("")}</div>` : ""}
    <p class="note">${outros.filter(o => feita(o.email)).length} de ${outros.length} feitas.</p></div>
    ${outros.map(o => { const a = feita(o.email) || {}, n = a.notas || {}, id = esc(o.email);
     return `<form class="card avf" data-alvo="${id}"><h2>${esc(o.nome)} ${a.em ? `<span class="pill ok">Feita</span>` : `<span class="pill warn">Por fazer</span>`}</h2>
@@ -238,7 +236,7 @@ function render() {
   if (st.load) { A.innerHTML = topo() + `<p class="wrap note">A carregar…</p>`; return; }
   if (!st.cfg) { A.innerHTML = topo() + `<div class="wrap narrow"><div class="card"><h1>Ainda não estás numa startup</h1><p>Quando o coordenador te juntar a uma equipa, a tua startup aparece aqui.</p><p><a href="/membro">Voltar às ideias</a></p></div></div>`; return; }
   const corpo = ({ eu: euHtml, semana: semanaHtml, atas: atasHtml, aval: avalHtml }[st.tab] || PAINEL[st.tab] || euHtml)();
-  A.innerHTML = topo() + `<div class="wrap"><h1>${esc(nomeStartup())}</h1>${equipaHtml()}${tabs()}${corpo}</div>`;
+  A.innerHTML = topo() + `<div class="wrap wide"><h1>${esc(nomeStartup())}</h1>${equipaHtml()}<div class="shell">${tabs()}<main class="main">${corpo}</main></div></div>`;
 }
 
 /* ---------- ações ---------- */
@@ -257,10 +255,7 @@ document.addEventListener("submit", async e => {
   } else if (f.id === "pdsmf") {
     const d = { id: pdsmId(st.sem), startupId: sid(), semana: st.sem, email: me(), nome: euNome(), feito: $("#m-p-f").value.trim(), proximo: $("#m-p-p").value.trim(), bloqueios: $("#m-p-b").value.trim(), ajuda: $("#m-p-a").value.trim(), em: new Date().toISOString() };
     await guarda(async () => { await gravar("st_pdsm", d); st.pdsm = st.pdsm.filter(x => x.id !== d.id).concat(d); render(); }, "O teu PDS ficou guardado.");
-  } else if (f.id === "propf") {
-    const campo = $("#pp-c").value, valor = $("#pp-v").value.trim(); if (!valor) return;
-    const d = { id: nid("pr"), startupId: sid(), campo, valor, motivo: $("#pp-m").value.trim(), email: me(), nome: euNome(), estado: "pendente", em: new Date().toISOString() };
-    await guarda(async () => { await gravar("st_prop", d); st.prop = st.prop.concat(d); render(); }, "Proposta enviada ao GP.");
+  } else if (false) {
   } else if (f.id === "ghtf") {
     const t = $("#gt").value.trim(); if (!t) return; lsSet(GH_KEY, t); st.ext = {}; toast("Token guardado neste browser."); render();
   } else if (f.id === "pdsf") {
@@ -272,6 +267,7 @@ document.addEventListener("submit", async e => {
     const d = ataLer(sid(), euNome()); if (!d.data) return;
     await guarda(async () => { await gravar("st_atas", d); st.atas = st.atas.filter(x => x.id !== d.id).concat(d).sort((x, y) => String(y.data).localeCompare(String(x.data))); st.edAta = null; render(); }, "Ata guardada.");
   } else if (f.classList.contains("avf")) {
+    if (!(st.cfg.avalMeses || []).includes(st.mes)) { toast("Este mês ainda não está aberto para avaliar.", true); return; }
     const alvo = f.dataset.alvo, n = {}; CRIT.forEach(([k]) => { const r = f.querySelector(`input[name=${k}]:checked`); if (r) n[k] = Number(r.value); });
     const d = { id: "aval_" + st.mes + "_" + me().split("@")[0] + "_" + lc(alvo).split("@")[0], startupId: sid(), mes: st.mes, email: me(), autorNome: euNome(), alvo: lc(alvo), alvoNome: nomeDe(st.cfg, alvo), notas: n, continuar: f.continuar.value.trim(), melhorar: f.melhorar.value.trim(), em: new Date().toISOString() };
     await guarda(async () => { await gravar("st_aval", d); st.aval = st.aval.filter(x => x.id !== d.id).concat(d); render(); }, "Avaliação guardada. Só o coordenador a vê.");

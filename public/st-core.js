@@ -28,6 +28,8 @@ const pdsDia = c => { const d = c && c.pdsDia; return d === undefined || d === n
 const pdsPrazo = (c, s) => addD(s, (pdsDia(c) + 6) % 7);
 const pdsFechado = (c, s) => pdsPrazo(c, s) < HOJE;      // o dia do prazo ainda conta
 const pdsAte = c => "até " + DIAS_ATE[pdsDia(c)];
+const MESES_PROG = ["2026-11", "2026-12", "2027-01", "2027-02", "2027-03", "2027-04", "2027-05", "2027-06"];   // nov a jun (Innovation Hub)
+const mesProg = m => MESES_PROG.includes(m) ? m : (m < MESES_PROG[0] ? MESES_PROG[0] : MESES_PROG[MESES_PROG.length - 1]);
 const mesDe = s => String(s).slice(0, 7);
 const mesLbl = m => MESES_L[Number(m.slice(5, 7)) - 1] + " " + m.slice(0, 4);
 const mesAnt = m => { const d = dOf(m + "-15"); d.setMonth(d.getMonth() - 1); return ymd(d).slice(0, 7); };

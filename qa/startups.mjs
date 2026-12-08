@@ -20,6 +20,7 @@ put("st_aval",{id:"av_outra",startupId:"s1",mes:"2026-12",email:"afonso.mendes@j
 put("st_atas",{id:"ata_s2",startupId:"s2",data:"2026-12-01",tipo:"interna",acoes:[],resumo:"ata secreta da Cognify"});
 const monday=()=>{const d=new Date();d.setHours(12,0,0,0);d.setDate(d.getDate()-(d.getDay()+6)%7);const p=n=>String(n).padStart(2,"0");return d.getFullYear()+"-"+p(d.getMonth()+1)+"-"+p(d.getDate());};
 const SEM=monday();
+{store.get("st_cfg/s1").data.avalMeses=["2026-11"];store.get("st_cfg/s2").data.avalMeses=["2026-11"];}
 {const c=store.get("st_cfg/s1").data;c.equipa[0].github="gdelgado";c.equipa[0].papel="Gestor de produto";c.drive="https://drive.google.com/drive/folders/abcdefghijklmnop";c.googleClientId="teste.apps.googleusercontent.com";c.pdsDia=4;store.get("st_cfg/s2").data.pdsDia=5;}
 put("st_horas",{id:"s1_"+SEM,startupId:"s1",semana:SEM,rows:[{email:"guilherme.delgado@junitec.pt",dia:SEM,horas:9,tarefa:"Landing page"},{email:"afonso.mendes@junitec.pt",dia:SEM,horas:4,tarefa:""}]});
 put("st_prop",{id:"pr1",startupId:"s1",campo:"site",valor:"https://forja.pt",motivo:"já compramos o domínio",email:"afonso.mendes@junitec.pt",nome:"Afonso M.",estado:"pendente",em:new Date().toISOString()});
@@ -28,7 +29,7 @@ const naSt=(em,sid)=>{const c=store.get("st_cfg/"+sid);return !!(em&&c&&c.data.e
 const gpSt=(em,sid)=>{const c=store.get("st_cfg/"+sid);return !!(em&&c&&c.data.equipa.some(m=>m.email===em&&m.gp));};
 const pode=(r,em,coord,acao)=>{if(coord)return true;if(!em)return false;
   if(r.col==="st_cfg")return acao==="r"&&naSt(em,r.id);
-  if(["st_atas","st_kpi"].includes(r.col))return naSt(em,r.data.startupId);
+  if(["st_atas","st_kpi","st_cal"].includes(r.col))return naSt(em,r.data.startupId);
   if(r.col==="st_pds")return acao==="r"?naSt(em,r.data.startupId):gpSt(em,r.data.startupId);
   if(r.col==="st_pdsm")return acao==="r"?naSt(em,r.data.startupId):(r.data.email===em&&naSt(em,r.data.startupId));
   if(r.col==="st_prop")return acao==="r"?naSt(em,r.data.startupId):(gpSt(em,r.data.startupId)||(r.data.email===em&&r.data.estado==="pendente"&&naSt(em,r.data.startupId)));
@@ -63,13 +64,14 @@ function handle(route){
 const ghCalls=[];
 function ghHandle(route){const u=new URL(route.request().url());ghCalls.push(u.pathname+(route.request().headers().authorization?" [token]":""));
   const now=new Date().toISOString();
-  if(u.pathname.endsWith("/pulls"))return route.fulfill({json:[{number:7,title:"Login com Google",html_url:"https://github.com/forja/app/pull/7",user:{login:"gdelgado"},created_at:now,updated_at:now,merged_at:now,closed_at:now,state:"closed"},{number:3,title:"PR antigo",html_url:"x",user:{login:"a"},created_at:"2026-01-01T00:00:00Z",updated_at:"2026-01-02T00:00:00Z",state:"open"}]});
+  if(u.pathname.endsWith("/pulls"))return route.fulfill({json:[{number:7,title:"Login com Google",html_url:"https://github.com/forja/app/pull/7",user:{login:"gdelgado"},created_at:now,updated_at:now,merged_at:now,closed_at:now,state:"closed",body:"## Resumo\nAdiciona o login com Google.\n- [x] testes\nVer https://x.pt/doc"},{number:3,title:"PR antigo",html_url:"x",user:{login:"a"},created_at:"2026-01-01T00:00:00Z",updated_at:"2026-01-02T00:00:00Z",state:"open"}]});
   if(u.pathname.endsWith("/commits"))return route.fulfill({json:[{author:{login:"gdelgado"},commit:{author:{name:"G"}}},{author:null,commit:{author:{name:"Afonso"}}}]});
   return route.fulfill({status:404,json:{}});}
 const b=await chromium.launch();
 async function open(pathname,{code,w,gh,g}={}){
   const c=await b.newContext({viewport:{width:w||1150,height:900}});
   await c.route(/supabase\.co/,handle);await c.route(/api\.github\.com/,ghHandle);await c.route(/accounts\.google\.com/,r=>r.abort());
+  await c.route(/horas\.test/,r=>{const H={"access-control-allow-origin":"*","access-control-allow-headers":"*","access-control-allow-methods":"POST,OPTIONS"};if(r.request().method()==="OPTIONS")return r.fulfill({status:204,headers:H});r.fulfill({headers:H,json:[{email:"guilherme.delgado@junitec.pt",dia:SEM,horas:6,tarefa:"Landing page"},{email:"guilherme.delgado@junitec.pt",dia:SEM,horas:2,tarefa:"Landing page"},{email:"afonso.mendes@junitec.pt",dia:SEM,horas:3,tarefa:"Entrevistas a clientes"}]});});
   await c.route(/www\.googleapis\.com\/drive/,r=>{const n=new Date().toISOString();r.fulfill({json:{files:[{id:"f1",name:"Pitch.pptx",mimeType:"application/vnd.google-apps.presentation",modifiedTime:n,createdTime:n,lastModifyingUser:{displayName:"Guilherme Delgado"},webViewLink:"https://docs.google.com/x"}]}});});
   await c.route(/^http:\/\/inov\.test\//,r=>{const u=new URL(r.request().url());let f=u.pathname==="/membro"?"membro.html":u.pathname==="/startup"?"startup.html":u.pathname==="/coordenador/startups"?"startups.html":u.pathname.slice(1);
     const ct=f.endsWith(".css")?"text/css":f.endsWith(".js")?"application/javascript":"text/html";return r.fulfill({path:ROOT+"/public/"+f,contentType:ct});});
@@ -194,7 +196,30 @@ await C.click('[data-a=tab][data-t=comercial]');await W(300);
 ok((await C.content()).includes("Abordagens")||(await C.content()).includes("abordagens"),"comercial: folha semanal");
 await C.click('[data-a=tab][data-t=atas]');await W(300);
 ok(await C.locator('[data-a=ata-nova]').count()===1,"atas: botão de nova ata");
-await C.click('[data-a=tab][data-t=mvp]');await W(300);await C.click('[data-a=tab][data-t=org]');await W(300);await C.click('[data-a=tab][data-t=equipa]');await W(300);
+await C.click('[data-a=tab][data-t=mvp]');await W(300);
+{const h=await C.content();ok(!h.includes("Evolução do protótipo")&&h.includes("Pull requests")&&h.includes("Adiciona o login com Google")&&!h.includes("https://x.pt/doc")&&!h.includes("[x]"),"coordenador: separador PRs só com PRs e o resumo de cada uma");}
+ok(await C.locator("nav.side").count()===1&&await C.locator("nav.side button").count()===12,"coordenador: barra lateral");
+await C.click('[data-a=tab][data-t=tarefas]');await W(300);
+ok((await C.content()).includes("ainda não está feita"),"tarefas: sem ligação à horas-junitec mostra o aviso");
+await C.evaluate(()=>{st.coord.cfg=Object.assign({},st.coord.cfg,{horas:{url:"https://horas.test",key:"k"}});render();});await W(200);
+await C.click('[data-wc=ext]');await W(1500);
+{const h=await C.locator("body").innerText();ok(h.includes("Landing page")&&h.includes("8 h")&&h.includes("Entrevistas a clientes")&&h.includes("3 h"),"tarefas: horas por membro e tarefas agrupadas");}
+await C.click('[data-a=tab][data-t=cal]');await W(300);
+await C.evaluate(()=>{CAL.mes="2026-11";render();});await W(200);
+ok(await C.locator(".cv.inov").count()>=1,"coordenador: calendário com o roxo da Inovação");
+await C.fill("#cal-d","2026-11-12");await C.fill("#cal-t","Reunião de departamento");await C.click("[data-wc=calsave]");await W(700);
+ok(data("st_cal").some(d=>d.startupId==="s1"&&d.titulo==="Reunião de departamento"&&d.tipo==="reuniao"&&d.autorNome==="Coordenador"),"coordenador acrescenta uma reunião ao calendário da startup");
+await C.screenshot({path:"/tmp/cal_desk.png"});
+await C.click('[data-a=tab][data-t=aval]');await W(300);
+{const h=await C.content();ok(h.includes("novembro 2026")&&h.includes("junho 2027")&&!h.includes("outubro 2026")&&h.includes("Meses abertos à equipa"),"pares: só novembro a junho");}
+await C.click('[data-a=avalm][data-m="2026-12"]');await W(600);
+ok((data("st_cfg").find(c=>c.id==="s1").avalMeses||[]).join()==="2026-11,2026-12","coordenador abre dezembro à equipa");
+await C.click('[data-a=avalm][data-m="2026-12"]');await W(600);
+ok((data("st_cfg").find(c=>c.id==="s1").avalMeses||[]).join()==="2026-11","e volta a fechar");
+await C.click('[data-a=avalm][data-m="2027-01"]');await W(500);await C.click('[data-a=avaltodas]');await W(900);
+ok((data("st_cfg").find(c=>c.id==="s2").avalMeses||[]).join()==="2026-11,2027-01","«aplicar às 3 startups» copia os meses abertos");
+await C.click('[data-a=avalm][data-m="2027-01"]');await W(500);
+await C.click('[data-a=tab][data-t=org]');await W(300);await C.click('[data-a=tab][data-t=equipa]');await W(300);
 await C.screenshot({path:"/tmp/st_coord2.png",fullPage:true});
 await C.click('[data-a=view][data-v=geral]');await W(200);await C.click('[data-a=todos]');await W(900);
 ok(ghCalls.length>0,"«Atualizar tudo» carrega o GitHub");
@@ -207,12 +232,32 @@ ok(await A.locator("#cf").count()===1,"após reposição pede nova palavra-passe
 await A.fill("#n1","nova-senha-9");await A.fill("#n2","nova-senha-9");await A.click("#cf button");await W(700);
 ok(pw["afonso.mendes@junitec.pt"]==="nova-senha-9"&&(await A.locator("h1").first().textContent()).includes("Forja"),"muda e entra na startup");
 // 3b. Afonso é developer: propõe, não aprova, não escreve o PDS da startup
-ok(await A.locator("#propf").count()===1&&await A.locator("h2",{hasText:"Para aprovar"}).count()===0,"developer vê «Propor ao GP» e não «Para aprovar»");
+ok(await A.locator("#propf").count()===0&&await A.locator("h2",{hasText:"Para aprovar"}).count()===0&&await A.locator("#geralro").count()===1,"developer já não propõe ao GP: só vê nome, site e pitch deck");
 ok((await A.content()).includes("Entrar com Google para ver os ficheiros"),"Eu: a Drive pede o login Google");
-await A.selectOption("#pp-c","nome");await A.fill("#pp-v","Forja Labs");await A.click("#propf button.pri");await W(500);
-ok(data("st_prop").some(d=>d.campo==="nome"&&d.valor==="Forja Labs"&&d.estado==="pendente"&&d.email==="afonso.mendes@junitec.pt"),"developer propõe o novo nome ao GP");
-const selfOk=await A.evaluate(async()=>{try{await gravar("st_prop",Object.assign({},st.prop.find(x=>x.campo==="nome"),{estado:"aprovada"}));return "gravou";}catch(e){return "bloqueado";}});
-ok(selfOk==="bloqueado","developer não aprova a própria proposta");
+const n0=await A.locator('.enc input[data-w=en]').count();
+await A.click('[data-wc=enadd]');await W(500);await A.locator('.enc input[data-w=en]').last().fill("Protótipo da app");await A.keyboard.press("Tab");await W(900);
+await A.click('[data-wc=enadd]');await W(500);await A.locator('.enc input[data-w=en]').last().fill("Entrevistas");await A.keyboard.press("Tab");await W(900);
+const encL=(data("st_def").find(d=>d.startupId==="s1").encarregue||{})["afonso.mendes@junitec.pt"]||[];
+ok(encL.length===n0+2&&encL.some(x=>x.t==="Protótipo da app")&&encL.some(x=>x.t==="Entrevistas"),"membro tem vários «encarregue de»");
+ok((data("st_def").find(d=>d.startupId==="s1").funcoes["afonso.mendes@junitec.pt"]||"").includes("Entrevistas"),"«encarregue» fica também em texto para o coordenador");
+ok(await A.locator("nav.side").count()===1&&await A.locator("nav.tabs").count()===0&&await A.locator("nav.side button").count()===12,"barra lateral à esquerda com as 12 secções");
+// calendário: roxo para Inovação; a equipa acrescenta o que quiser
+await A.click('[data-a=tab][data-t=cal]');await W(300);
+await A.evaluate(()=>{CAL.mes="2026-11";render();});await W(200);
+ok(await A.locator(".cv.inov").count()>=1&&(await A.locator(".cv.inov").first().textContent()).includes("Selection Day"),"calendário: datas do programa a roxo");
+await A.fill("#cal-d","2026-11-20");await A.selectOption("#cal-k","deadline");await A.fill("#cal-t","Enviar pitch deck ao Selection Day");await A.fill("#cal-n","Versão final em PDF");await A.click("[data-wc=calsave]");await W(700);
+ok(data("st_cal").some(d=>d.startupId==="s1"&&d.titulo==="Enviar pitch deck ao Selection Day"&&d.tipo==="deadline"&&d.nota==="Versão final em PDF"&&d.autorNome==="Afonso M."),"calendário: a equipa grava deadline com notas");
+ok(await A.locator(".cv.eq",{hasText:"Enviar pitch deck"}).count()===1&&(await A.locator("body").innerText()).includes("Versão final em PDF"),"calendário: aparece na grelha e na lista com as notas");
+await A.screenshot({path:"/tmp/cal_mob.png",fullPage:true});
+await A.locator(".cv.eq",{hasText:"Enviar pitch deck"}).click();await W(300);await A.fill("#cal-t","Enviar pitch deck (final)");await A.click("[data-wc=calsave]");await W(600);
+ok(data("st_cal").filter(d=>d.startupId==="s1"&&d.tipo==="deadline").length===1&&data("st_cal").some(d=>d.titulo==="Enviar pitch deck (final)"),"calendário: editar não duplica");
+await A.click('[data-wc=calm][data-d="1"]');await W(200);await A.click('[data-wc=calm][data-d="0"]');await W(200);
+ok(!(await A.content()).includes("segredo"),"calendário: só vê o da sua startup");
+const calE=await A.evaluate(async()=>{try{await gravar("st_cal",{id:"x1",startupId:"s2",data:"2026-11-01",titulo:"intruso"});return "gravou";}catch(e){return "bloqueado";}});
+ok(calE==="bloqueado","calendário: não escreve no de outra startup");
+// avaliação de pares: só os meses abertos
+await A.click('[data-a=tab][data-t=aval]');await W(400);
+ok((await A.locator("body").innerText()).includes("novembro 2026")&&!(await A.locator("body").innerText()).includes("dezembro 2026")&&await A.locator("form.avf").count()===3,"avaliação: o membro só vê novembro (aberto pelo coordenador)");
 const pdsOk=await A.evaluate(async()=>{try{await gravar("st_pds",{id:"s1_y",startupId:"s1",feito:"x"});return "gravou";}catch(e){return "bloqueado";}});
 ok(pdsOk==="bloqueado","developer não escreve o PDS da startup");
 const pmOk=await A.evaluate(async()=>{try{await gravar("st_pdsm",{id:"s1_z",startupId:"s1",email:"guilherme.delgado@junitec.pt",feito:"x"});return "gravou";}catch(e){return "bloqueado";}});
@@ -220,7 +265,7 @@ ok(pmOk==="bloqueado","developer não escreve o PDS individual de outra pessoa")
 await A.click('[data-a=tab][data-t=semana]');await W(300);
 ok(await A.locator("#pdsf").count()===0&&(await A.content()).includes("10 entrevistas"),"developer lê o PDS juntado e não o edita");
 await A.click('[data-a=tab][data-t=equipa]');await W(300);
-ok(await A.locator('input[data-f=site][readonly]').count()===1&&await A.locator('input[data-w=fn][readonly]').count()===6,"developer só edita a sua linha e não o site");
+ok(await A.locator('input[data-f=site][readonly]').count()===1&&await A.locator('input[data-w=fn][readonly]').count()===3&&await A.locator("[data-wc=enadd]").count()===1,"developer só edita a sua linha e não o site");
 const aErr=A.errs.filter(e=>!/403/.test(e));ok(aErr.length===0,"sem erros JS (developer; os 403 são as escritas bloqueadas de propósito)",aErr.join(" | "));
 // 3c. Drive com login Google simulado
 const G=await open("/startup",{w:390,g:true});
