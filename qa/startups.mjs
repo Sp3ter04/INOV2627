@@ -20,7 +20,7 @@ put("st_aval",{id:"av_outra",startupId:"s1",mes:"2026-12",email:"afonso.mendes@j
 put("st_atas",{id:"ata_s2",startupId:"s2",data:"2026-12-01",tipo:"interna",acoes:[],resumo:"ata secreta da Cognify"});
 const monday=()=>{const d=new Date();d.setHours(12,0,0,0);d.setDate(d.getDate()-(d.getDay()+6)%7);const p=n=>String(n).padStart(2,"0");return d.getFullYear()+"-"+p(d.getMonth()+1)+"-"+p(d.getDate());};
 const SEM=monday();
-{const c=store.get("st_cfg/s1").data;c.equipa[0].github="gdelgado";c.equipa[0].papel="Gestor de produto";c.drive="https://drive.google.com/drive/folders/abcdefghijklmnop";c.googleClientId="teste.apps.googleusercontent.com";}
+{const c=store.get("st_cfg/s1").data;c.equipa[0].github="gdelgado";c.equipa[0].papel="Gestor de produto";c.drive="https://drive.google.com/drive/folders/abcdefghijklmnop";c.googleClientId="teste.apps.googleusercontent.com";c.pdsDia=4;store.get("st_cfg/s2").data.pdsDia=5;}
 put("st_horas",{id:"s1_"+SEM,startupId:"s1",semana:SEM,rows:[{email:"guilherme.delgado@junitec.pt",dia:SEM,horas:9,tarefa:"Landing page"},{email:"afonso.mendes@junitec.pt",dia:SEM,horas:4,tarefa:""}]});
 put("st_prop",{id:"pr1",startupId:"s1",campo:"site",valor:"https://forja.pt",motivo:"já compramos o domínio",email:"afonso.mendes@junitec.pt",nome:"Afonso M.",estado:"pendente",em:new Date().toISOString()});
 const tokEmail=t=>t&&t.startsWith("tok-")?t.slice(4):null;
@@ -101,6 +101,7 @@ await M.click('[data-a=juntar]');await W(200);
 ok((await M.inputValue("#p-f")).includes("Guilherme: 10 entrevistas"),"GP junta os PDS dos membros");
 await M.check('input[name=estado][value=atencao]');await M.click("#pdsf button.pri");await W(500);
 ok(data("st_pds").some(d=>d.startupId==="s1"&&d.feito.includes("10 entrevistas")&&d.estado==="atencao"),"PDS da startup gravado pelo GP");
+ok((await M.locator("body").innerText()).includes("Prazo do PDS: quinta"),"a equipa vê o prazo do PDS: quinta");
 ok((await M.content()).includes("13 h"),"Semana: horas da equipa");
 await M.click('[data-a=tab][data-t=kpis]');await W(300);
 await M.locator('tr[data-k=k1] input[data-w=kval]').last().fill("7");await M.keyboard.press("Tab");await W(1200);
@@ -169,6 +170,7 @@ ok((await C.locator('form.cfgf[data-id=s1] .e-p').first().inputValue())==="Gesto
 await C.locator('form.cfgf[data-id=s2] button.pri').click();await W(500);
 ok(data("st_cfg").find(c=>c.id==="s2").marca==="Cognify","definições guardadas");
 ok(data("st_cfg").find(c=>c.id==="s2").equipa[0].gp===true,"definições mantêm o GP");
+ok((await C.locator('form.cfgf[data-id=s1] select[name=pdsDia]').inputValue())==="4"&&data("st_cfg").find(c=>c.id==="s2").pdsDia===5,"prazo do PDS: Forja quinta, Cognify sexta (e guarda)");
 
 // 2b. Separadores novos (coordenador)
 await C.click('[data-a=view][data-v=s1]');await W(300);

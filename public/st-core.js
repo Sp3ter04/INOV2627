@@ -22,6 +22,12 @@ const fD = s => { if (!s) return ""; const d = dOf(String(s).slice(0, 10)); retu
 const fDH = iso => { if (!iso) return ""; const d = new Date(iso); return d.getDate() + " " + MESES[d.getMonth()] + ", " + pad(d.getHours()) + ":" + pad(d.getMinutes()); };
 const semLbl = s => { const a = dOf(s), b = dOf(addD(s, 6)); return a.getMonth() === b.getMonth() ? a.getDate() + "–" + b.getDate() + " " + MESES[b.getMonth()] : fD(s) + " – " + fD(addD(s, 6)); };
 const semFechada = s => addD(s, 6) < HOJE;               // domingo já passou
+/* prazo do PDS: dia da semana por startup (st_cfg.pdsDia, 0=domingo … 6=sábado). Por defeito, domingo. */
+const DIAS_ATE = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"];
+const pdsDia = c => { const d = c && c.pdsDia; return d === undefined || d === null || d === "" ? 0 : Number(d); };
+const pdsPrazo = (c, s) => addD(s, (pdsDia(c) + 6) % 7);
+const pdsFechado = (c, s) => pdsPrazo(c, s) < HOJE;      // o dia do prazo ainda conta
+const pdsAte = c => "até " + DIAS_ATE[pdsDia(c)];
 const mesDe = s => String(s).slice(0, 7);
 const mesLbl = m => MESES_L[Number(m.slice(5, 7)) - 1] + " " + m.slice(0, 4);
 const mesAnt = m => { const d = dOf(m + "-15"); d.setMonth(d.getMonth() - 1); return ymd(d).slice(0, 7); };
