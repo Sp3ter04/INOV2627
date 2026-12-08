@@ -95,7 +95,7 @@ const horasResumo = (c, rows) => horasPor(c, rows, metaH());
 function semaforo(id, s) {
   const c = cfgDe(id), R = []; let lv = 0; const up = (n, t) => { R.push(t); lv = Math.max(lv, n); };
   const p = pdsDe(id, s), e = st.ext[extKey(id, s)] || {};
-  if (!p) { if (semFechada(s)) up(2, "PDS não entregue"); else R.push("PDS por entregar (até domingo)"); }
+  if (!p) { if (pdsFechado(c, s)) up(2, "PDS não entregue"); else R.push("PDS por entregar (" + pdsAte(c) + ")"); }
   else { if (p.estado === "risco") up(2, "A equipa diz que está em risco"); else if (p.estado === "atencao") up(1, "A equipa pede atenção");
     if (p.bloqueios) up(1, "Tem bloqueios"); if (p.ajuda) up(1, "Pediu-te ajuda"); }
   const at = acoesDe(atasDe(id)).filter(atrasada).length; if (at >= 3) up(2, at + " ações em atraso"); else if (at) up(1, at + (at > 1 ? " ações em atraso" : " ação em atraso"));
@@ -125,7 +125,7 @@ function geralHtml() {
   <div class="g3" style="margin-top:12px">${st.cfgs.map(c => { const p = pdsDe(c.id, s), e = st.ext[extKey(c.id, s)] || {}, at = acoesDe(atasDe(c.id)).filter(atrasada).length;
     const h = e.h && e.h.v ? horasResumo(c, e.h.v) : null, g = e.g && e.g.v;
     return `<div class="card"><h2><button type="button" class="lnk" style="font-size:inherit;padding:0" data-a="view" data-v="${esc(c.id)}">${esc(c.marca)} ›</button></h2>${semHtml(c.id, s)}
-      <div class="kv"><span>PDS</span><b>${p ? esc((ESTADOS[p.estado] || ["Entregue"])[0]) : semFechada(s) ? "Em falta" : "Por entregar"}</b></div>
+      <div class="kv"><span>PDS</span><b>${p ? esc((ESTADOS[p.estado] || ["Entregue"])[0]) : pdsFechado(c, s) ? "Em falta" : "Por entregar (" + pdsAte(c) + ")"}</b></div>
       <div class="kv"><span>Horas da equipa</span><b>${h ? `${fmtH(h.tot)} / ${h.meta} h` : (ccfg().horas || {}).url ? "…" : "por ligar"}</b></div>
       <div class="kv"><span>PRs · commits</span><b>${g ? `${g.prs.length} · ${g.commits}` : repoDe(c.repo) ? (e.g && e.g.erro ? "erro" : "…") : "sem repo"}</b></div>
       <div class="kv"><span>Ações em atraso</span><b>${at}</b></div>
@@ -161,7 +161,7 @@ function semanaPanel(id) {
   <div style="margin-top:12px">${semHtml(id, s)}</div>
   <div class="grid">
    <div class="card"><h2>Ponto de situação</h2>${p ? `<p><span class="pill ${(ESTADOS[p.estado] || [, "mut"])[1]}">${esc((ESTADOS[p.estado] || ["Sem estado"])[0])}</span> <span class="note">${esc(p.autorNome || p.autor)} · ${fDH(p.em)}</span></p>
-     ${[["Fizemos", p.feito], ["Próxima semana", p.proximo], ["Bloqueios", p.bloqueios], ["Pedem ajuda", p.ajuda]].filter(x => x[1]).map(([t, v]) => `<h3>${t}</h3><p>${brl(v)}</p>`).join("")}` : `<div class="empty">${semFechada(s) ? "Não entregaram o PDS desta semana." : "Ainda não entregaram (prazo: domingo 23h59)."}</div>`}</div>
+     ${[["Fizemos", p.feito], ["Próxima semana", p.proximo], ["Bloqueios", p.bloqueios], ["Pedem ajuda", p.ajuda]].filter(x => x[1]).map(([t, v]) => `<h3>${t}</h3><p>${brl(v)}</p>`).join("")}` : `<div class="empty">${pdsFechado(cfgDe(id), s) ? "Não entregaram o PDS desta semana." : `Ainda não entregaram (prazo: ${DIAS_ATE[pdsDia(cfgDe(id))]} ${fD(pdsPrazo(cfgDe(id), s))}).`}</div>`}</div>
    ${pdsmCard(id, s)}
    <div class="card"><h2>Horas e tarefas</h2>${hHtml}</div>
    <div class="card"><h2>GitHub</h2>${gHtml}</div>
@@ -222,6 +222,7 @@ function defsHtml() {
   return st.cfgs.map(c => `<form class="card cfgf" data-id="${esc(c.id)}"><h2>${esc(c.marca)}</h2>
    <div class="row2"><div><label>Nome da startup</label><input name="marca" value="${esc(c.marca)}" required>${(defDe(c.id) || {}).nome && defDe(c.id).nome !== c.marca ? `<p class="note">O GP aprovou o nome «${esc(defDe(c.id).nome)}». Passa-o para aqui se quiseres mudar em todo o lado.</p>` : ""}</div><div><label>Repositório GitHub</label><input name="repo" value="${esc(c.repo || "")}" placeholder="dono/repo ou link"></div></div>
    <label>Pasta da Drive</label><input name="drive" value="${esc(c.drive || "")}" placeholder="https://drive.google.com/drive/folders/…">
+   <label>Prazo do PDS semanal</label><select name="pdsDia" aria-label="Prazo do PDS">${[1, 2, 3, 4, 5, 6, 0].map(n => `<option value="${n}" ${pdsDia(c) === n ? "selected" : ""}>${DIAS_ATE[n][0].toUpperCase() + DIAS_ATE[n].slice(1)}</option>`).join("")}</select>
    <label>Equipa <span class="note">(GP = gestor de projeto)</span></label><div class="eq">${[0, 1, 2, 3, 4].map(i => { const m = (c.equipa || [])[i] || {};
      return `<div class="acao" style="grid-template-columns:2fr 1fr 1fr auto"><select class="e-m" aria-label="Membro ${i + 1}">${opM(m.email)}</select><select class="e-p" aria-label="Papel">${PAP.map(p => `<option ${p === papelN(m.papel) ? "selected" : ""}>${p}</option>`).join("")}</select><input class="e-g" placeholder="user GitHub" value="${esc(m.github || "")}" aria-label="Utilizador GitHub"><label class="ck"><input type="radio" name="gp" value="${i}" ${m.gp ? "checked" : ""}> GP</label></div>`; }).join("")}</div>
    <div class="row end"><button class="pri">Guardar ${esc(c.marca)}</button></div></form>`).join("") +
@@ -274,7 +275,7 @@ document.addEventListener("submit", async e => {
     const c = cfgDe(f.dataset.id), gp = (f.querySelector("input[name=gp]:checked") || {}).value;
     const equipa = [...f.querySelectorAll(".eq .acao")].map((r, i) => { const em = r.querySelector(".e-m").value; if (!em) return null; const m = st.membros.find(x => lc(x.email) === lc(em)) || {};
       return { email: lc(em), nome: m.nome || em, papel: r.querySelector(".e-p").value, github: r.querySelector(".e-g").value.trim(), gp: String(i) === gp }; }).filter(Boolean);
-    const d = Object.assign({}, c, { marca: f.marca.value.trim(), repo: repoDe(f.repo.value) || f.repo.value.trim(), drive: f.drive.value.trim(), equipa, em: new Date().toISOString() });
+    const d = Object.assign({}, c, { marca: f.marca.value.trim(), repo: repoDe(f.repo.value) || f.repo.value.trim(), drive: f.drive.value.trim(), pdsDia: Number(f.pdsDia.value), equipa, em: new Date().toISOString() });
     await guarda(async () => { await gravar("st_cfg", d); Object.assign(c, d); render(); }, "Guardado.");
   }
   else if (f.id === "ghf") { const t = $("#ght").value.trim(); if (t) { lsSet(GH_KEY, t); st.ext = {}; Object.keys(sessionStorage).filter(k => k.startsWith("inov-ext:")).forEach(k => sessionStorage.removeItem(k)); toast("Token guardado neste browser."); render(); } }

@@ -96,11 +96,11 @@ function horasEquipa() {
    ${Object.values(h.por).map(m => { const pc = Math.min(100, Math.round(m.h / metaHoras() * 100)), cl = pc >= 85 ? "ok" : pc >= 50 ? "warn" : "bad"; return `<div class="hb"><span>${esc(m.nome)}</span><span class="t"><i class="${cl}" style="width:${pc}%"></i></span><b>${fmtH(m.h)} h</b></div>`; }).join("")}</div>`;
 }
 function semanaHtml() {
-  const s = st.sem, p = st.pds.find(x => x.semana === s) || {}, gp = isGP(), fechada = semFechada(s);
+  const s = st.sem, p = st.pds.find(x => x.semana === s) || {}, gp = isGP(), fechada = pdsFechado(st.cfg, s);
   const quem = (st.cfg.equipa || []).find(m => m.gp);
   const merged = gp
     ? `<form id="pdsf" class="card"><h2>PDS da startup</h2>
-    <p class="note">${p.em ? `Guardado por ${esc(p.autorNome || p.autor)} · ${fDH(p.em)}` : fechada ? "<b style='color:var(--bad)'>Não foi entregue.</b>" : "É o que o coordenador lê. Junta os PDS dos membros, revê e guarda até domingo às 23h59."}</p>
+    <p class="note">${p.em ? `Guardado por ${esc(p.autorNome || p.autor)} · ${fDH(p.em)}` : fechada ? "<b style='color:var(--bad)'>Não foi entregue.</b>" : "É o que o coordenador lê. Junta os PDS dos membros, revê e guarda ${pdsAte(st.cfg)} (${fD(pdsPrazo(st.cfg, s))})."}</p>
     <div class="row"><button type="button" data-a="juntar">Juntar os PDS dos membros</button><span class="note">Preenche os campos com o texto de cada um. Só fica guardado quando carregares em «Guardar PDS».</span></div>
     <label>Como está a startup?</label><div class="chips">${Object.entries(ESTADOS).map(([k, [l]]) => `<label class="ck chip"><input type="radio" name="estado" value="${k}" ${p.estado === k ? "checked" : ""}> ${l}</label>`).join("")}</div>
     <label for="p-f">O que fizemos esta semana</label><textarea id="p-f" placeholder="Entrevistas, funcionalidades, contactos…">${esc(p.feito || "")}</textarea>
@@ -109,8 +109,9 @@ function semanaHtml() {
     <label for="p-a">Precisamos de ajuda do coordenador em…</label><textarea id="p-a" style="min-height:60px" placeholder="Contactos, mentoria, parceiros…">${esc(p.ajuda || "")}</textarea>
     <div class="row end"><button class="pri">Guardar PDS</button></div></form>`
     : `<div class="card"><h2>PDS da startup</h2>${p.em ? `<p class="note">Juntado por ${esc(p.autorNome || p.autor)} · ${fDH(p.em)}${p.estado ? ` · <span class="pill ${ESTADOS[p.estado][1]}">${ESTADOS[p.estado][0]}</span>` : ""}</p>${PDSC.filter(([k]) => p[k]).map(([k, l]) => `<p><span class="note">${l.replace("O que fiz", "O que fizemos").replace("O que vou", "O que vamos").replace("Preciso", "Precisamos")}</span><br>${brl(p[k])}</p>`).join("")}`
-      : `<p class="note">${fechada ? "Não foi entregue." : `O GP${quem ? ` (${esc(quem.nome)})` : ""} junta os PDS de todos e entrega ao coordenador até domingo. Escreve o teu em «Eu».`}</p>`}</div>`;
+      : `<p class="note">${fechada ? "Não foi entregue." : `O GP${quem ? ` (${esc(quem.nome)})` : ""} junta os PDS de todos e entrega ao coordenador ${pdsAte(st.cfg)} (${fD(pdsPrazo(st.cfg, s))}). Escreve o teu em «Eu».`}</p>`}</div>`;
   return `${semNav(s)}
+  <p class="note" style="margin:8px 0 0">Prazo do PDS: <b>${DIAS_ATE[pdsDia(st.cfg)]}, ${fD(pdsPrazo(st.cfg, s))}</b>, todas as semanas.</p>
   <div class="grid" style="margin-top:12px">
    <div>${merged}</div>
    <div>
@@ -180,7 +181,7 @@ function euDriveHtml() {
   return `<div class="card"><div class="row" style="margin:0 0 6px"><h2 style="margin:0">Drive</h2>${c.drive ? `<a href="${esc(c.drive)}" target="_blank" rel="noopener">Abrir pasta</a>` : ""}<span class="sp"></span>${pasta && c.googleClientId && gTok ? `<button type="button" class="pri" data-wc="ext">Ver os ficheiros</button>` : ""}</div>${corpo}</div>`;
 }
 function euHtml() {
-  const m = eu() || {}, D = defDoc(), s = st.sem, mine = st.pdsm.find(x => x.id === pdsmId(s)) || {}, fechada = semFechada(s), gp = isGP();
+  const m = eu() || {}, D = defDoc(), s = st.sem, mine = st.pdsm.find(x => x.id === pdsmId(s)) || {}, fechada = pdsFechado(st.cfg, s), gp = isGP();
   const acs = acoesDe(st.atas).filter(a => lc(a.dono) === lc(euNome()) || lc(a.dono) === me()).filter(a => !a.feito);
   return `<div class="card"><div class="row" style="margin:0 0 6px"><h2 style="margin:0">${esc(euNome() || me())}</h2><span class="pill ${gp ? "" : "mut"}">${esc(papelEu())}</span></div>
    <div data-e="${esc(m.email || me())}"><div class="row2"><div><label for="eu-f">Estou encarregue de (agora)</label>${inp('id="eu-f" data-w="fn" data-f="f" placeholder="Ex.: protótipo da app, entrevistas, contactos"', (D.funcoes || {})[m.email || me()], "bx")}</div>
@@ -189,6 +190,7 @@ function euHtml() {
   <div class="grid">
    <div>
     <form id="pdsmf" class="card"><h2>O meu PDS</h2><p class="note">${semNav(s)}</p>
+     <p class="note">Prazo: <b>${DIAS_ATE[pdsDia(st.cfg)]}, ${fD(pdsPrazo(st.cfg, s))}</b>.</p>
      <p class="note">${mine.em ? `Guardado · ${fDH(mine.em)}` : fechada ? "<b style='color:var(--bad)'>Não entregaste.</b>" : "Escreve o teu. " + (gp ? "Depois juntas os de todos no PDS da startup (separador Semana)." : "O GP junta os de todos no PDS da startup.")}</p>
      ${PDSC.map(([k, l, i]) => `<label for="m-${i}">${l}</label><textarea id="m-${i}" ${k === "bloqueios" || k === "ajuda" ? 'style="min-height:60px"' : ""}>${esc(mine[k] || "")}</textarea>`).join("")}
      <div class="row end"><button class="pri">Guardar o meu PDS</button></div></form>
