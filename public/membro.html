@@ -395,7 +395,11 @@ document.addEventListener("input",e=>{if(e.target.id!=="q")return;st.q=e.target.
 document.addEventListener("change",async e=>{
   if(e.target.id==="admsel"){await admAs(e.target.value);}
   else if(e.target.id==="admsim"){st.sim=e.target.checked;render();}});
-async function start(){try{await loadAll();}catch(x){st.load=false;st.msg="Não foi possível carregar os dados.";st.err=true;}render();}
+async function minhaStartup(){try{const em=lc(myEmail()),c=await rest("docs?select=id,data&col=eq.st_cfg&limit=500");return (c||[]).some(x=>((x.data||{}).equipa||[]).some(y=>lc(y.email)===em));}catch(e){return false;}}
+async function start(){
+  /* Com as startups formadas, cada membro só vê a sua: vai direto para /startup (o coordenador no modo admin também). */
+  if(await minhaStartup()){location.replace(isAdm()?"/startup?ver="+encodeURIComponent(myEmail()):"/startup");return;}
+  try{await loadAll();}catch(x){st.load=false;st.msg="Não foi possível carregar os dados.";st.err=true;}render();}
 (async()=>{
   /* Modo admin: /membro?admin abre logo a escolha de membro; a escolha fica guardada neste separador. */
   const ad=admGet(),wantAdm=/[?&]admin\b/.test(location.search);

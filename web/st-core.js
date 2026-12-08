@@ -33,7 +33,7 @@ const mesLbl = m => MESES_L[Number(m.slice(5, 7)) - 1] + " " + m.slice(0, 4);
 const mesAnt = m => { const d = dOf(m + "-15"); d.setMonth(d.getMonth() - 1); return ymd(d).slice(0, 7); };
 
 /* ---------- Supabase ---------- */
-const S0 = { ses: null, code: "" };            // sessão do membro ou código do coordenador
+const S0 = { ses: null, code: "", sim: false };            // sessão do membro ou código do coordenador
 const hdr = x => {
   const h = { apikey: K, Authorization: "Bearer " + (S0.ses ? S0.ses.access_token : K) };
   if (S0.code) h["x-inov-code"] = S0.code;
@@ -57,8 +57,8 @@ async function rest(path, opt) {
 }
 /* Lê documentos de várias coleções numa só chamada. */
 const lerDocs = (cols, extra) => rest("docs?select=col,id,data&col=in.(" + cols.join(",") + ")" + (extra || "") + "&limit=5000");
-const gravar = (col, d) => rest("docs?on_conflict=col,id", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify({ col, id: d.id, data: d }) }).then(() => d);
-const apagar = (col, id) => rest("docs?col=eq." + col + "&id=eq." + encodeURIComponent(id), { method: "DELETE", headers: { Prefer: "return=minimal" } });
+const gravar = (col, d) => S0.sim ? Promise.resolve(d) : rest("docs?on_conflict=col,id", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify({ col, id: d.id, data: d }) }).then(() => d);
+const apagar = (col, id) => S0.sim ? Promise.resolve() : rest("docs?col=eq." + col + "&id=eq." + encodeURIComponent(id), { method: "DELETE", headers: { Prefer: "return=minimal" } });
 
 /* ---------- modelo ---------- */
 const TIPOS_ATA = { coord: "Reunião com o coordenador", interna: "Reunião interna", cliente: "Cliente ou utilizador", mentor: "Mentor ou parceiro" };

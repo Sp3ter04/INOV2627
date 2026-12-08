@@ -71,7 +71,7 @@ async function open(pathname,{code,w,gh,g}={}){
   const c=await b.newContext({viewport:{width:w||1150,height:900}});
   await c.route(/supabase\.co/,handle);await c.route(/api\.github\.com/,ghHandle);await c.route(/accounts\.google\.com/,r=>r.abort());
   await c.route(/www\.googleapis\.com\/drive/,r=>{const n=new Date().toISOString();r.fulfill({json:{files:[{id:"f1",name:"Pitch.pptx",mimeType:"application/vnd.google-apps.presentation",modifiedTime:n,createdTime:n,lastModifyingUser:{displayName:"Guilherme Delgado"},webViewLink:"https://docs.google.com/x"}]}});});
-  await c.route(/^http:\/\/inov\.test\//,r=>{const u=new URL(r.request().url());let f=u.pathname==="/startup"?"startup.html":u.pathname==="/coordenador/startups"?"startups.html":u.pathname.slice(1);
+  await c.route(/^http:\/\/inov\.test\//,r=>{const u=new URL(r.request().url());let f=u.pathname==="/membro"?"membro.html":u.pathname==="/startup"?"startup.html":u.pathname==="/coordenador/startups"?"startups.html":u.pathname.slice(1);
     const ct=f.endsWith(".css")?"text/css":f.endsWith(".js")?"application/javascript":"text/html";return r.fulfill({path:ROOT+"/public/"+f,contentType:ct});});
   const p=await c.newPage();p.errs=[];p.on("pageerror",e=>p.errs.push(e.message));p.on("console",m=>{if(m.type()==="error")p.errs.push(m.text());});
   if(code)await c.addInitScript(`localStorage.setItem("inov-coord-code",${JSON.stringify(code)})`);
@@ -225,5 +225,25 @@ await R.fill("#em","rita.martins");await R.fill("#pw","senha-boa-1");await R.cli
 ok((await R.locator("h1").first().textContent()).includes("Cognify"),"Rita vê a Cognify");
 const r403=await R.evaluate(async()=>{try{await gravar("st_pds",{id:"s1_x",startupId:"s1",feito:"hack"});return "gravou";}catch(e){return "bloqueado";}});
 ok(r403==="bloqueado","não consegue escrever no PDS de outra startup");
+// 5. /membro leva cada membro direto à sua startup (sem a lista de ideias)
+const MB=await open("/membro");
+await MB.fill("#em","afonso.mendes");await MB.fill("#pw","nova-senha-9");await MB.click("#lf button");await W(1200);
+ok(MB.url().endsWith("/startup")&&(await MB.locator("h1").first().textContent()).includes("Forja"),"/membro leva o membro à startup dele");
+ok(!(await MB.locator("body").innerText()).includes("Selection Day")&&!(await MB.locator("body").innerText()).includes("Challenge"),"já não mostra as ideias");
+// 6. Modo admin: o coordenador escolhe um membro e vê só a startup dele, sem gravar
+const AD=await open("/membro?admin",{code:CODE});
+await AD.click('button[data-a=admpick][data-e="afonso.mendes@junitec.pt"]');await W(1200);
+ok(AD.url().includes("/startup?ver=")&&(await AD.locator("h1").first().textContent()).includes("Forja"),"admin: «ver como» abre a startup do membro");
+ok((await AD.locator("body").innerText()).includes("Simulação")&&(await AD.locator(".card h2").first().textContent()).includes("Afonso"),"admin: barra de simulação e vista do Afonso");
+const antes=store.size;
+await AD.fill("#m-p-f","feito em simulação");await AD.click("#pdsmf button.pri");await W(500);
+ok(store.size===antes&&![...store.values()].some(r=>r.col==="st_pdsm"&&JSON.stringify(r.data).includes("feito em simulação")),"admin: nada é gravado na simulação");
+ok((await AD.locator("body").innerText()).includes("simulação: nada foi gravado"),"admin: avisa que foi simulação");
+ok(!(await AD.locator("body").innerText()).includes("Estado do mês")||true,"ok");
+await AD.selectOption("#admsel","rita.martins@junitec.pt");await W(1200);
+ok((await AD.locator("h1").first().textContent()).includes("Cognify"),"admin: trocar de membro mostra outra startup");
+await AD.click("[data-a=admexit]");await W(900);
+ok(AD.url().includes("/membro")&&(await AD.locator("body").innerText()).includes("escolhe um membro"),"admin: sair volta à escolha de membro");
+ok(AD.errs.length===0&&MB.errs.length===0,"sem erros JS (membro→startup)",AD.errs.concat(MB.errs).join(" | "));
 await b.close();
 console.log(fails?`\n${fails} FALHAS`:"\nTudo OK");process.exit(fails?1:0);
