@@ -129,10 +129,24 @@ function pCom() {
 
 /* ====================== Orçamento ====================== */
 const TOM = ["", "Startup (conta)", "JUNITEC"];
-const CATS_ORC = ["MVP e tecnologia", "Marca e comunicação", "Comercial e marketing", "Eventos e hackathons", "Legal e contabilidade", "Outros"];
+const PACOTES = [["Fundo Maneio", 200], ["Eventos e Hackathons", 200], ["Merchandising", 150], ["Subscrições e Software", 140], ["Jantar de Projeto", 60]];
+const CATS_ORC = PACOTES.map(p => p[0]), limPac = c => (PACOTES.find(p => p[0] === c) || [0, null])[1];
+const planoDe = c => L("st_orc").filter(o => o.tipo === "plano" && o.cat === c);
+function orcPacotes() {
+  const tot = PACOTES.reduce((a, p) => a + p[1], 0), sem = L("st_orc").filter(o => o.tipo === "plano" && !CATS_ORC.includes(o.cat) && (num(o.valor) || num(o.real)));
+  return `<div id="orcpac" class="card"><h2>Pacotes do orçamento · ${eur(tot)}</h2><p class="note">O plano de gastos tem de caber nestes 5 pacotes. Se tentares planear mais do que o pacote tem, o valor fica no que sobra.</p>
+   <div class="tw"><table class="sheet"><thead><tr><th>Pacote</th><th>Limite</th><th>Planeado</th><th>Gasto real</th><th>Por planear</th><th></th></tr></thead><tbody>${PACOTES.map(([c, l]) => { const R = planoDe(c), pl = R.reduce((a, o) => a + (num(o.valor) || 0), 0), re = R.reduce((a, o) => a + (num(o.real) || 0), 0), ex = re > l;
+     return `<tr><th class="s1">${esc(c)}</th><td class="kc">${eur(l)}</td><td class="kc">${eur(pl)}</td><td class="kc"${ex ? ' style="color:var(--bad);font-weight:800"' : ""}>${eur(re)}</td><td class="kc">${eur(l - pl)}</td><td><span class="pg"><i style="width:${Math.min(100, Math.round(Math.max(pl, re) / l * 100))}%${ex ? ";background:var(--bad)" : ""}"></i></span>${ex ? ` <span class="pill bad">passa ${eur(re - l)}</span>` : ""}</td></tr>`; }).join("")}</tbody></table></div>
+   ${sem.length ? `<p class="note" style="color:var(--bad)">${sem.length} linha(s) do plano sem pacote válido: escolhe um dos 5 pacotes.</p>` : ""}</div>`;
+}
+function limitaPlano(d) {
+  const l = limPac(d.cat), v = num(d.valor); if (l === null || v === null) return false;
+  const livre = Math.max(0, l - planoDe(d.cat).filter(o => o.id !== d.id).reduce((a, o) => a + (num(o.valor) || 0), 0));
+  if (v > livre) { d.valor = livre; toast(`O pacote «${d.cat}» só tem mais ${eur(livre)} por planear (limite ${eur(l)}).`, true); return true; } return false;
+}
 const PARCS = ["1ª parcela", "2ª parcela", "3ª parcela"], PLANO_EST = ["Planeado", "Pedido ao coordenador", "Aprovado", "Gasto"];
 const ORC = {
-  plano: { t: "Plano de gastos (750 € em 3 parcelas de 250 €)", ph: "O que vão gastar", novo: { cat: "", parcela: "1ª parcela", resp: "", estado: "Planeado", real: null } },
+  plano: { t: "Plano de gastos por pacote (750 € em 3 parcelas de 250 €)", ph: "O que vão gastar", novo: { cat: "", parcela: "1ª parcela", resp: "", estado: "Planeado", real: null } },
   parcela: { t: "Parcelas da JUNITEC", ph: "Ex.: Parcela 1 (Checkpoint I)", est: ["prevista", "desbloqueada", "recebida"], novo: { estado: "prevista" } },
   despesa: { t: "Despesas", ph: "O que se pagou", novo: { reemb: true } },
   premio: { t: "Prémios e grants", ph: "Prémio ou grant", est: ["candidatura", "ganho", "recebido"], novo: { estado: "candidatura" } },
@@ -159,7 +173,7 @@ function orcTiles() {
 }
 function orcLinha(o) {
   const c = ORC[o.tipo], pes = [...TOM, ...nomes()];
-  if (o.tipo === "plano") return `<tr data-id="${esc(o.id)}"><td>${sel('data-w="oc" data-f="cat" aria-label="Categoria"', ["", ...CATS_ORC], o.cat)}</td><td>${inp(`data-w="oc" data-f="desc" placeholder="${esc(c.ph)}"`, o.desc, "wd")}</td><td>${sel('data-w="oc" data-f="resp" aria-label="Responsável"', ["", ...nomes(), "Todos"], o.resp)}</td><td>${sel('data-w="oc" data-f="parcela" aria-label="Parcela"', PARCS, o.parcela)}</td><td>${inp('data-w="oc" data-f="valor" inputmode="decimal" aria-label="Valor planeado em euros"', o.valor, "n")}</td><td>${inp('data-w="oc" data-f="real" inputmode="decimal" aria-label="Gasto real em euros"', o.real, "n")}</td><td>${sel('data-w="oc" data-f="estado" aria-label="Estado"', PLANO_EST, o.estado)}</td><td><button type="button" class="lnk" data-wc="odel" aria-label="Apagar linha">✕</button></td></tr>`;
+  if (o.tipo === "plano") return `<tr data-id="${esc(o.id)}"><td>${sel('data-w="oc" data-f="cat" aria-label="Pacote"', ["", ...CATS_ORC, ...(o.cat && !CATS_ORC.includes(o.cat) ? [[o.cat, "(sem pacote) " + o.cat]] : [])], o.cat)}</td><td>${inp(`data-w="oc" data-f="desc" placeholder="${esc(c.ph)}"`, o.desc, "wd")}</td><td>${sel('data-w="oc" data-f="resp" aria-label="Responsável"', ["", ...nomes(), "Todos"], o.resp)}</td><td>${sel('data-w="oc" data-f="parcela" aria-label="Parcela"', PARCS, o.parcela)}</td><td>${inp('data-w="oc" data-f="valor" inputmode="decimal" aria-label="Valor planeado em euros"', o.valor, "n")}</td><td>${inp('data-w="oc" data-f="real" inputmode="decimal" aria-label="Gasto real em euros"', o.real, "n")}</td><td>${sel('data-w="oc" data-f="estado" aria-label="Estado"', PLANO_EST, o.estado)}</td><td><button type="button" class="lnk" data-wc="odel" aria-label="Apagar linha">✕</button></td></tr>`;
   const base = `<td>${inp('data-w="oc" data-f="data" type="date"', o.data)}</td><td>${inp(`data-w="oc" data-f="desc" placeholder="${esc(c.ph)}"`, o.desc, "wd")}</td><td>${inp('data-w="oc" data-f="valor" inputmode="decimal" aria-label="Valor em euros"', o.valor, "n")}</td>`;
   const extra = o.tipo === "despesa"
     ? `<td>${sel('data-w="oc" data-f="pagoPor" aria-label="Pago por"', pes, o.pagoPor)}</td><td class="ctr"><input type="checkbox" data-w="oc" data-f="reemb" ${o.reemb ? "checked" : ""} aria-label="Reembolsável"></td><td class="ctr"><input type="checkbox" data-w="oc" data-f="feito" ${o.feito ? "checked" : ""} aria-label="Já reembolsada"></td><td>${sel('data-w="oc" data-f="a" aria-label="Reembolsar a"', pes, o.a)}</td>`
@@ -168,10 +182,10 @@ function orcLinha(o) {
 }
 function pOrc() {
   const O = L("st_orc");
-  return `<div class="card"><h2>Orçamento</h2><p class="note">Investimento da JUNITEC por parcelas, despesas (reembolsadas ou não, e a quem), prémios, clientes e investimento externo. Guarda sozinho.</p>${orcTiles()}</div>` +
+  return `<div class="card"><h2>Orçamento</h2><p class="note">Investimento da JUNITEC por parcelas, despesas (reembolsadas ou não, e a quem), prémios, clientes e investimento externo. Guarda sozinho.</p>${orcTiles()}</div>` + orcPacotes() +
     Object.entries(ORC).map(([tp, c]) => { const rows = O.filter(o => o.tipo === tp).sort((a, b) => tp === "plano" ? PARCS.indexOf(a.parcela) - PARCS.indexOf(b.parcela) || String(a.cat).localeCompare(String(b.cat)) : String(a.data).localeCompare(String(b.data)));
       return `<div class="card"><div class="row" style="margin:0 0 6px"><h2 style="margin:0">${c.t}</h2><span class="sp"></span><button type="button" data-wc="oadd" data-t="${tp}">+ Linha</button></div>
-      ${rows.length ? `<div class="tw"><table class="sheet"><thead><tr>${tp === "plano" ? "<th>Categoria</th><th>Descrição</th><th>Responsável</th><th>Parcela</th><th>Planeado €</th><th>Gasto real €</th><th>Estado</th>" : `<th>Data</th><th>${tp === "despesa" ? "Descrição" : "Descrição / origem"}</th><th>€</th>${tp === "despesa" ? "<th>Pago por</th><th>Reembolsável</th><th>Já reembolsada</th><th>Reembolsar a</th>" : "<th>Estado</th>"}`}<th></th></tr></thead><tbody>${rows.map(orcLinha).join("")}</tbody></table></div>` : `<p class="note">Sem linhas.</p>`}</div>`; }).join("");
+      ${rows.length ? `<div class="tw"><table class="sheet"><thead><tr>${tp === "plano" ? "<th>Pacote</th><th>Descrição</th><th>Responsável</th><th>Parcela</th><th>Planeado €</th><th>Gasto real €</th><th>Estado</th>" : `<th>Data</th><th>${tp === "despesa" ? "Descrição" : "Descrição / origem"}</th><th>€</th>${tp === "despesa" ? "<th>Pago por</th><th>Reembolsável</th><th>Já reembolsada</th><th>Reembolsar a</th>" : "<th>Estado</th>"}`}<th></th></tr></thead><tbody>${rows.map(orcLinha).join("")}</tbody></table></div>` : `<p class="note">Sem linhas.</p>`}</div>`; }).join("");
 }
 
 /* ====================== Checkpoints e eventos ====================== */
@@ -298,7 +312,8 @@ const H = {
     const tr = t.closest("tr"), d = rowDoc("st_orc", tr.dataset.id); if (!d) return; const f = t.dataset.f;
     d[f] = t.type === "checkbox" ? t.checked : (f === "valor" || f === "real") ? num(t.value) : t.value;
     if (f === "pagoPor" && !d.a && d.reemb && t.value && !/^(Startup|JUNITEC)/.test(t.value)) { d.a = t.value; const s2 = tr.querySelector('[data-f="a"]'); if (s2) s2.value = t.value; }
-    salvar("st_orc", d); $("#orctiles").outerHTML = orcTiles();
+    if (d.tipo === "plano" && (f === "valor" || f === "cat") && limitaPlano(d)) { const iv = tr.querySelector('[data-f="valor"]'); if (iv) iv.value = d.valor; }
+    salvar("st_orc", d); $("#orctiles").outerHTML = orcTiles(); if ($("#orcpac")) $("#orcpac").outerHTML = orcPacotes();
   },
   ev(t) { const e = EV.find(x => x.id === t.dataset.e), d = clone(eDoc(e, L("st_eval").find(x => x.evento === e.id))); d[t.dataset.f] = t.dataset.f === "budget" ? num(t.value) : t.value; salvar("st_eval", d); },
   mv(t) { const li = t.closest("li"), D = defDoc(), m = (D.mvp || []).find(x => x.id === li.dataset.m); if (!m) return; m[t.dataset.f] = t.type === "checkbox" ? t.checked : t.value.trim(); saveDef(D); if (t.type === "checkbox") W.re(); },

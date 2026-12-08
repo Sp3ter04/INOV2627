@@ -118,8 +118,12 @@ ok(data("st_com").some(d=>d.startupId==="s1"&&Number(d.abordagens)===12),"comerc
 await M.click('[data-a=tab][data-t=orcamento]');await W(300);await M.click('[data-wc=oadd][data-t=despesa]');await W(600);
 ok(data("st_orc").some(d=>d.startupId==="s1"&&d.tipo==="despesa"),"orçamento: despesa criada pela equipa");
 await M.click('[data-wc=oadd][data-t=plano]');await W(600);
-await M.selectOption('tr[data-id] select[data-f=cat]',"MVP e tecnologia");await W(800);
-ok(data("st_orc").some(d=>d.startupId==="s1"&&d.tipo==="plano"&&d.cat==="MVP e tecnologia"&&d.parcela==="1ª parcela"),"orçamento: linha do plano de gastos criada pela equipa");
+await M.selectOption('tr[data-id] select[data-f=cat]',"Jantar de Projeto");await W(800);
+ok(data("st_orc").some(d=>d.startupId==="s1"&&d.tipo==="plano"&&d.cat==="Jantar de Projeto"&&d.parcela==="1ª parcela"),"orçamento: linha do plano de gastos criada pela equipa");
+ok((await M.locator("#orcpac").innerText()).includes("Merchandising")&&(await M.locator("#orcpac").innerText()).includes("750"),"orçamento: 5 pacotes e 750 €");
+const sc=(await M.locator('select[data-f=cat] option').allTextContents());ok(!sc.includes("MVP e tecnologia")&&sc.includes("Fundo Maneio")&&sc.includes("Subscrições e Software"),"plano só aceita os 5 pacotes");
+await M.locator('tr[data-id]:has(select[data-f=cat]) input[data-f=valor]').first().fill("500");await M.keyboard.press("Tab");await W(800);
+ok(data("st_orc").find(d=>d.tipo==="plano"&&d.cat==="Jantar de Projeto").valor===60&&(await M.locator("#orcpac").innerText()).includes("60"),"plano limitado ao que o pacote tem (60 €)");
 ok((await M.locator("#orctiles").innerText()).includes("Plano de gastos"),"orçamento: totais do plano");
 await M.click('[data-a=tab][data-t=semana]');await W(300);
 await M.click('[data-a=tab][data-t=atas]');await M.click('[data-a=ata-nova]');await W(200);
