@@ -13,7 +13,7 @@
 /* /coordenador/startups · acompanhamento semanal das startups do Innovation Hub.
    Custos: sem funções na Vercel e sem tempo real no Supabase. Lê tudo numa chamada ao abrir;
    GitHub, Drive e horas só se pedem ao abrir cada startup e ficam em cache neste separador. */
-const st = { ok: false, cfgs: [], ideias: {}, pds: [], pdsm: [], prop: [], atas: [], kpi: [], def: [], orc: [], com: [], ev: [], aval: [], coord: {}, membros: [], sem: SEM_ATUAL, view: "geral", tab: "semana", mes: mesDe(HOJE), edAta: null, ext: {}, msg: "", load: true };
+const st = { ok: false, cfgs: [], ideias: {}, pds: [], pdsm: [], prop: [], atas: [], kpi: [], def: [], orc: [], com: [], ev: [], cal: [], aval: [], coord: {}, membros: [], sem: SEM_ATUAL, view: "geral", tab: "semana", mes: mesDe(HOJE), edAta: null, ext: {}, msg: "", load: true };
 const cfgDe = id => st.cfgs.find(c => c.id === id);
 const ccfg = () => st.coord.cfg || {};
 const metaH = () => Number(ccfg().metaHoras) || 15;
@@ -27,12 +27,12 @@ async function entrar(code) {
 }
 async function carregar() {
   st.load = true; render();
-  const [d, m] = await Promise.all([lerDocs(["st_cfg", "st_pds", "st_pdsm", "st_prop", "st_atas", "st_kpi", "st_def", "st_orc", "st_com", "st_eval", "st_aval", "st_coord", "startups"]), rest("membros?select=email,nome&order=nome")]);
+  const [d, m] = await Promise.all([lerDocs(["st_cfg", "st_pds", "st_pdsm", "st_prop", "st_atas", "st_kpi", "st_def", "st_orc", "st_com", "st_eval", "st_cal", "st_aval", "st_coord", "startups"]), rest("membros?select=email,nome&order=nome")]);
   const by = c => d.filter(x => x.col === c).map(x => x.data);
   st.cfgs = by("st_cfg").sort((a, b) => String(a.marca).localeCompare(String(b.marca)));
   st.ideias = Object.fromEntries(by("startups").map(s => [s.id, s]));
   st.pds = by("st_pds"); st.pdsm = by("st_pdsm"); st.prop = by("st_prop"); st.atas = by("st_atas").sort((a, b) => String(b.data).localeCompare(String(a.data)));
-  st.kpi = by("st_kpi"); st.aval = by("st_aval"); st.def = by("st_def"); st.orc = by("st_orc"); st.com = by("st_com"); st.ev = by("st_eval");
+  st.kpi = by("st_kpi"); st.aval = by("st_aval"); st.def = by("st_def"); st.orc = by("st_orc"); st.com = by("st_com"); st.ev = by("st_eval"); st.cal = by("st_cal");
   st.coord = Object.fromEntries(d.filter(x => x.col === "st_coord").map(x => [x.id, x.data]));
   st.membros = m || []; st.load = false; render();
 }
@@ -116,7 +116,7 @@ function loginHtml() {
 function topo() {
   const V = [["geral", "Visão geral"], ...st.cfgs.map(c => [c.id, c.marca]), ["membros", "Membros"], ["defs", "Definições"]];
   return `<header class="bar"><div class="sp"><b>Startups · Innovation Hub</b><small>Acompanhamento semanal</small></div><a href="/coordenador">Dashboard</a></header>
-  <div class="wrap"><nav class="tabs" aria-label="Secções">${V.map(([k, l]) => `<button type="button" data-a="view" data-v="${esc(k)}" ${st.view === k ? 'aria-current="page"' : ""}>${esc(l)}</button>`).join("")}</nav>`;
+  <div class="wrap wide"><nav class="tabs" aria-label="Secções">${V.map(([k, l]) => `<button type="button" data-a="view" data-v="${esc(k)}" ${st.view === k ? 'aria-current="page"' : ""}>${esc(l)}</button>`).join("")}</nav>`;
 }
 function geralHtml() {
   const s = st.sem;
@@ -191,17 +191,39 @@ function atasPanel(id) {
 }
 function startupHtml(id) {
   const c = cfgDe(id), ideia = st.ideias[id] || {}, D = defDe(id) || {}, gp = (c.equipa || []).find(m => m.gp);
-  const T = [["semana", "Semana"], TABS_W[0], ["atas", "Atas"], ...TABS_W.slice(1, 6), ["aval", "Avaliação de pares"], TABS_W[6]];
   const links = [c.repo ? `<a href="https://github.com/${esc(c.repo)}" target="_blank" rel="noopener">GitHub</a>` : "", c.drive ? `<a href="${esc(c.drive)}" target="_blank" rel="noopener">Drive</a>` : "", D.site ? `<a href="${esc(D.site)}" target="_blank" rel="noopener">Site</a>` : "", D.deck ? `<a href="${esc(D.deck)}" target="_blank" rel="noopener">Pitch deck</a>` : ""].filter(Boolean).join(" · ");
-  const corpo = st.tab === "semana" ? semanaPanel(id) : st.tab === "atas" ? atasPanel(id) : st.tab === "aval" ? avalCoordHtml(c) : (PAINEL[st.tab] || semanaPanel.bind(null, id))();
+  const corpo = st.tab === "semana" ? semanaPanel(id) : st.tab === "tarefas" ? tarefasPanel(id) : st.tab === "atas" ? atasPanel(id) : st.tab === "aval" ? avalCoordHtml(c) : (PAINEL[st.tab] || semanaPanel.bind(null, id))();
   return `<h1>${esc(c.marca)}</h1>${ideia.ideiaTitulo || ideia.nome ? `<p class="note">${esc(ideia.ideiaTitulo || "")}</p>` : ""}
   <p class="note">${gp ? "GP: " + esc(gp.nome) + " · " : ""}${(c.equipa || []).filter(m => !m.gp).map(m => esc(m.nome)).join(" · ")}${links ? " · " + links : ""}</p>
-  <nav class="tabs" aria-label="Separadores">${T.map(([k, l]) => `<button type="button" data-a="tab" data-t="${k}" ${st.tab === k ? 'aria-current="page"' : ""}>${esc(l)}</button>`).join("")}</nav>${corpo}`;
+  <div class="shell">${sideNav([["Dia a dia", [["semana", "Semana"], ["tarefas", "Tarefas e horas"], ["cal", "Calendário"], ["atas", "Atas"]]],
+    ["Acompanhamento", [["eventos", "Checkpoints e eventos"], ["kpis", "KPIs"], ["comercial", "Comercial"], ["orcamento", "Orçamento"], ["mvp", "PRs"]]],
+    ["Equipa", [["org", "Organização"], ["equipa", "Equipa"], ["aval", "Avaliação de pares"]]]], st.tab)}<main class="main">${corpo}</main></div>`;
+}
+/* Tarefas e horas: por membro, o que registou na horas-junitec (horas e tarefas) na semana escolhida. */
+function tarefasPanel(id) {
+  const c = cfgDe(id), s = st.sem, e = st.ext[extKey(id, s)] || {}, x = e.h, meta = metaH();
+  const topo = `<div class="row" style="margin:0 0 6px"><h2 style="margin:0">Tarefas e horas</h2><span class="sp"></span><button type="button" class="pri" data-wc="ext">Atualizar</button></div>${semNav(s)}`;
+  if (!(ccfg().horas || {}).url) return `<div class="card">${topo}<div class="empty" style="margin-top:8px">A ligação à horas-junitec ainda não está feita (URL e chave em Definições). <a href="https://horas-junitec.vercel.app" target="_blank" rel="noopener">Abrir a app</a></div></div>`;
+  if (!x) return `<div class="card">${topo}<p class="note" style="margin-top:8px">Carrega em «Atualizar» para ir buscar as horas e as tarefas desta semana.</p></div>`;
+  if (x.carregar) return `<div class="card">${topo}<p class="note" style="margin-top:8px">A carregar…</p></div>`;
+  if (x.erro) return `<div class="card">${topo}<p class="note" style="margin-top:8px;color:var(--bad)">${esc(x.erro)}</p></div>`;
+  const rows = x.v || [], tot = rows.reduce((a, r) => a + (Number(r.horas) || 0), 0), n = (c.equipa || []).length;
+  return `<div class="card">${topo}<p style="margin-top:8px"><span class="big">${fmtH(tot)} h</span> <span class="note">da equipa · meta ${fmtH(n * meta)} h (${meta} h por pessoa)</span></p></div>` +
+    (c.equipa || []).map(m => {
+      const R = rows.filter(r => lc(r.email) === lc(m.email)), h = R.reduce((a, r) => a + (Number(r.horas) || 0), 0), pc = Math.min(100, Math.round(h / meta * 100)), cl = pc >= 85 ? "ok" : pc >= 50 ? "warn" : "bad";
+      const T = {}; R.forEach(r => { const k = String(r.tarefa || "").trim() || "(sem descrição)"; const o = T[k] || (T[k] = { h: 0, d: new Set() }); o.h += Number(r.horas) || 0; o.d.add(r.dia); });
+      const L = Object.entries(T).sort((a, b) => b[1].h - a[1].h);
+      return `<div class="card"><div class="hb"><span><b>${esc(m.nome)}</b>${m.gp ? ` <span class="pill">GP</span>` : ""}</span><span class="t"><i class="${cl}" style="width:${pc}%"></i></span><b>${fmtH(h)} h</b></div>
+       ${L.length ? `<ul class="acl">${L.map(([t, o]) => `<li>${esc(t)} <span class="note">· ${fmtH(o.h)} h · ${[...o.d].sort().map(fD).join(", ")}</span></li>`).join("")}</ul>` : `<p class="note">Sem horas registadas nesta semana.</p>`}</div>`; }).join("");
 }
 function avalCoordHtml(c) {
-  const m = st.mes, L = st.aval.filter(a => a.startupId === c.id && a.mes === m), eq = c.equipa || [], meses = [mesDe(HOJE), mesAnt(mesDe(HOJE)), mesAnt(mesAnt(mesDe(HOJE)))];
+  const m = mesProg(st.mes), L = st.aval.filter(a => a.startupId === c.id && a.mes === m), eq = c.equipa || [], meses = MESES_PROG;
   const med = arr => arr.length ? (arr.reduce((a, b) => a + b, 0) / arr.length) : null, f1 = x => x === null ? "·" : x.toFixed(1).replace(".", ",");
-  return `<div class="card" style="margin-top:12px"><h2>Avaliação de pares</h2><p class="note">Só tu vês isto. Os membros veem apenas as avaliações que eles próprios escreveram.</p>
+  const ab = c.avalMeses || [];
+  return `<div class="card"><h2>Meses abertos à equipa</h2><p class="note">Os membros só avaliam os meses que abres aqui. Só tu vês as avaliações.</p>
+  <div class="chips">${meses.map(x => `<button type="button" data-a="avalm" data-m="${x}" aria-pressed="${ab.includes(x)}" class="${ab.includes(x) ? "pri" : ""}">${ab.includes(x) ? "✓ " : ""}${esc(mesLbl(x))}</button>`).join("")}</div>
+  <div class="row"><button type="button" data-a="avaltodas">Aplicar estes meses às 3 startups</button><span class="note">${ab.length ? "Abertos: " + ab.map(mesLbl).join(", ") : "Nenhum mês aberto: os membros veem a aba vazia."}</span></div></div>
+  <div class="card"><h2>Avaliação de pares · ${esc(mesLbl(m))}</h2>
   <div class="chips">${meses.map(x => `<button type="button" data-a="mes" data-m="${x}" ${x === m ? 'aria-current="page"' : ""}>${esc(mesLbl(x))}</button>`).join("")}</div>
   <p class="note" style="margin-top:8px">Entregues: ${eq.map(p => { const n = L.filter(a => lc(a.email) === lc(p.email)).length; return esc(p.nome) + " " + n + "/" + (eq.length - 1); }).join(" · ")}</p>
   <div class="tw"><table><thead><tr><th>Avaliado</th>${CRIT.map(([, l]) => `<th>${l}</th>`).join("")}<th>Média</th><th>N.º</th></tr></thead><tbody>
@@ -287,6 +309,11 @@ document.addEventListener("click", async e => {
   if (a === "view") abrir(b.dataset.v);
   else if (a === "sem") { const d = Number(b.dataset.d); st.sem = d ? addD(st.sem, d) : SEM_ATUAL; if (st.sem > SEM_ATUAL) st.sem = SEM_ATUAL; abrir(st.view); }
   else if (a === "mes") { st.mes = b.dataset.m; render(); }
+  else if (a === "avalm" || a === "avaltodas") {
+    const c = cfgDe(st.view), set = new Set(c.avalMeses || []); if (a === "avalm") { const m = b.dataset.m; set.has(m) ? set.delete(m) : set.add(m); }
+    const lista = [...set].sort(), alvo = a === "avaltodas" ? st.cfgs : [c];
+    await guarda(async () => { for (const x of alvo) { const d = Object.assign({}, x, { avalMeses: lista, em: new Date().toISOString() }); await gravar("st_cfg", d); Object.assign(x, d); } render(); }, "Meses abertos atualizados.");
+  }
   else if (a === "recarregar") carregarExt(st.view, st.sem, true);
   else if (a === "tab") { st.tab = b.dataset.t; st.edAta = null; render(); }
   else if (a === "todos") st.cfgs.forEach(c => carregarExt(c.id, st.sem, true));
