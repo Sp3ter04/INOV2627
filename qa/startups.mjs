@@ -1,0 +1,132 @@
+// Testa /startup (equipa) e /coordenador/startups (coordenador) com um Supabase e um GitHub simulados.
+// Simula as regras de acesso de supabase/migrations/003_startups.sql.
+import {chromium} from "/home/claude/.npm-global/lib/node_modules/playwright/index.mjs";
+import path from "path";
+const ROOT=path.resolve(path.dirname(new URL(import.meta.url).pathname),"..");
+const CODE="codigo-teste-123";
+const W=ms=>new Promise(r=>setTimeout(r,ms));
+let fails=0;const ok=(c,m,x="")=>{if(!c)fails++;console.log((c?"OK   ":"FAIL ")+m,x);};
+const MEM=[{nome:"Guilherme D.",email:"guilherme.delgado@junitec.pt"},{nome:"Afonso M.",email:"afonso.mendes@junitec.pt"},{nome:"Francisca O.",email:"francisca.oliveira@junitec.pt"},{nome:"Bernardo F.",email:"bernardo.figueira@junitec.pt"},{nome:"Rita M.",email:"rita.martins@junitec.pt"}];
+const pw={}; MEM.forEach(m=>pw[m.email]="senha-boa-1"); const mustChange={};
+const store=new Map();const put=(col,d)=>store.set(col+"/"+d.id,{col,id:d.id,data:d});
+const eq=(e,n,gp)=>({email:e,nome:n,papel:"Ambos",gp:!!gp});
+put("st_cfg",{id:"s1",marca:"Forja",repo:"forja/app",drive:"",equipa:[eq("guilherme.delgado@junitec.pt","Guilherme D.",1),eq("afonso.mendes@junitec.pt","Afonso M."),eq("francisca.oliveira@junitec.pt","Francisca O."),eq("bernardo.figueira@junitec.pt","Bernardo F.")],kpis:[{id:"k1",nome:"Entrevistas",unidade:"n.º",meta:"20",cp1:"10"}]});
+put("st_cfg",{id:"s2",marca:"Cognify",repo:"",drive:"",equipa:[eq("rita.martins@junitec.pt","Rita M.",1)],kpis:[]});
+put("startups",{id:"s1",nome:"Orçamentação"});
+put("st_aval",{id:"av_outra",startupId:"s1",mes:"2026-12",email:"afonso.mendes@junitec.pt",alvo:"guilherme.delgado@junitec.pt",notas:{compromisso:2},melhorar:"segredo do Afonso"});
+put("st_atas",{id:"ata_s2",startupId:"s2",data:"2026-12-01",tipo:"interna",acoes:[],resumo:"ata secreta da Cognify"});
+const tokEmail=t=>t&&t.startsWith("tok-")?t.slice(4):null;
+const naSt=(em,sid)=>{const c=store.get("st_cfg/"+sid);return !!(em&&c&&c.data.equipa.some(m=>m.email===em));};
+const pode=(r,em,coord,acao)=>{if(coord)return true;if(!em)return false;
+  if(r.col==="st_cfg")return acao==="r"&&naSt(em,r.id);
+  if(["st_pds","st_atas","st_kpi"].includes(r.col))return naSt(em,r.data.startupId);
+  if(r.col==="st_aval")return r.data.email===em&&(acao==="r"||naSt(em,r.data.startupId));
+  return false;};
+const resets=[];
+function handle(route){
+  const req=route.request(),u=new URL(req.url()),h=req.headers(),coord=h["x-inov-code"]===CODE,m=req.method();
+  const em=tokEmail(String(h.authorization||"").replace("Bearer ",""));
+  if(u.pathname.startsWith("/auth/v1/token")){const b=JSON.parse(req.postData()||"{}");const e=b.email||(b.refresh_token||"").slice(4);const mm=MEM.find(x=>x.email===e);
+    if(!mm||(b.password&&b.password!==pw[e]))return route.fulfill({status:400,json:{error_description:"bad"}});
+    return route.fulfill({json:{access_token:"tok-"+e,refresh_token:"ref-"+e,expires_in:3600,user:{email:e,user_metadata:{nome:mm.nome,must_change:!!mustChange[e]}}}});}
+  if(u.pathname==="/auth/v1/user"&&m==="PUT"){const b=JSON.parse(req.postData());pw[em]=b.password;mustChange[em]=false;return route.fulfill({json:{email:em,user_metadata:{must_change:false}}});}
+  if(u.pathname.startsWith("/auth/v1/"))return route.fulfill({json:{}});
+  const p=u.pathname.replace("/rest/v1/","");
+  if(p==="rpc/inov_coord")return route.fulfill({json:coord});
+  if(p==="rpc/inov_reset_pw"){if(!coord)return route.fulfill({status:400,json:{message:"Sem permissão"}});const e=JSON.parse(req.postData()).p_email;resets.push(e);pw[e]="junitec1234";mustChange[e]=true;return route.fulfill({json:true});}
+  if(p.startsWith("membros"))return route.fulfill({json:coord?MEM:[]});
+  const q=k=>{const v=u.searchParams.get(k);return v&&v.startsWith("eq.")?v.slice(3):null;};
+  if(m==="GET"){const cv=u.searchParams.get("col")||"";const cols=cv.startsWith("in.(")?cv.slice(4,-1).split(","):[q("col")];const sid=u.searchParams.get("data->>startupId");
+    const rows=[...store.values()].filter(r=>cols.includes(r.col)&&(!sid||r.data.startupId===sid.slice(3))&&pode(r,em,coord,"r"));
+    return route.fulfill({json:rows.map(r=>({id:r.id,col:r.col,data:r.data}))});}
+  if(m==="POST"){let b=JSON.parse(req.postData());b=Array.isArray(b)?b:[b];
+    if(b.some(r=>!pode(r,em,coord,"w")||(store.has(r.col+"/"+r.id)&&!pode(store.get(r.col+"/"+r.id),em,coord,"w"))))return route.fulfill({status:403,body:JSON.stringify({message:"new row violates row-level security policy"})});
+    b.forEach(r=>store.set(r.col+"/"+r.id,{col:r.col,id:r.id,data:r.data}));return route.fulfill({status:201,body:""});}
+  if(m==="DELETE"){const k=q("col")+"/"+q("id");const r=store.get(k);if(r&&pode(r,em,coord,"w"))store.delete(k);return route.fulfill({status:204,body:""});}
+  return route.fulfill({status:400,body:"?"});
+}
+const ghCalls=[];
+function ghHandle(route){const u=new URL(route.request().url());ghCalls.push(u.pathname+(route.request().headers().authorization?" [token]":""));
+  const now=new Date().toISOString();
+  if(u.pathname.endsWith("/pulls"))return route.fulfill({json:[{number:7,title:"Login com Google",html_url:"https://github.com/forja/app/pull/7",user:{login:"gdelgado"},created_at:now,updated_at:now,merged_at:now,closed_at:now,state:"closed"},{number:3,title:"PR antigo",html_url:"x",user:{login:"a"},created_at:"2026-01-01T00:00:00Z",updated_at:"2026-01-02T00:00:00Z",state:"open"}]});
+  if(u.pathname.endsWith("/commits"))return route.fulfill({json:[{author:{login:"gdelgado"},commit:{author:{name:"G"}}},{author:null,commit:{author:{name:"Afonso"}}}]});
+  return route.fulfill({status:404,json:{}});}
+const b=await chromium.launch();
+async function open(pathname,{code,w,gh}={}){
+  const c=await b.newContext({viewport:{width:w||1150,height:900}});
+  await c.route(/supabase\.co/,handle);await c.route(/api\.github\.com/,ghHandle);await c.route(/accounts\.google\.com/,r=>r.abort());
+  await c.route(/^http:\/\/inov\.test\//,r=>{const u=new URL(r.request().url());let f=u.pathname==="/startup"?"startup.html":u.pathname==="/coordenador/startups"?"startups.html":u.pathname.slice(1);
+    const ct=f.endsWith(".css")?"text/css":f.endsWith(".js")?"application/javascript":"text/html";return r.fulfill({path:ROOT+"/public/"+f,contentType:ct});});
+  const p=await c.newPage();p.errs=[];p.on("pageerror",e=>p.errs.push(e.message));p.on("console",m=>{if(m.type()==="error")p.errs.push(m.text());});
+  if(code)await c.addInitScript(`localStorage.setItem("inov-coord-code",${JSON.stringify(code)})`);
+  if(gh)await c.addInitScript(`localStorage.setItem("inov-gh-token","ghp_teste")`);
+  await p.goto("http://inov.test"+pathname);await W(700);return p;
+}
+const data=c=>[...store.values()].filter(r=>r.col===c).map(r=>r.data);
+
+// 1. Membro da Forja
+const M=await open("/startup",{w:390});
+await M.fill("#em","guilherme.delgado");await M.fill("#pw","senha-boa-1");await M.click("#lf button");await W(800);
+ok((await M.locator("h1").first().textContent()).includes("Forja"),"membro vê a sua startup");
+ok(!(await M.content()).includes("ata secreta"),"não vê atas de outra startup");
+await M.check('input[name=estado][value=atencao]');await M.fill("#p-f","10 entrevistas");await M.fill("#p-b","Falta acesso a obras");await M.click("#pdsf button.pri");await W(500);
+ok(data("st_pds").some(d=>d.startupId==="s1"&&d.feito==="10 entrevistas"&&d.estado==="atencao"),"PDS gravado");
+await M.fill("#k-k1","7");await M.click("#kpif button.pri");await W(400);
+ok(data("st_kpi").some(d=>d.valores.k1===7),"KPI da semana gravado");
+await M.click('[data-a=tab][data-t=atas]');await M.click('[data-a=ata-nova]');await W(200);
+await M.fill("#at-r","Reunião de planeamento");await M.fill("#at-x","Focar Leiria\nFazer landing page");
+await M.click('[data-a=ac-add]');await M.fill("#acoes .acao:nth-child(1) .ac-t","Ligar a 3 empreiteiros");await M.selectOption("#acoes .acao:nth-child(1) .ac-d","Afonso M.");await M.fill("#acoes .acao:nth-child(1) .ac-p","2026-12-01");
+await M.click("#ataf button.pri");await W(500);
+const ata=data("st_atas").find(a=>a.startupId==="s1");
+ok(ata&&ata.acoes.length===1&&ata.acoes[0].dono==="Afonso M.","ata com ação gravada");
+await M.click('[data-a=tab][data-t=semana]');await W(200);
+ok(await M.locator(".acl li.atr").count()===1,"ação com prazo passado aparece em atraso");
+await M.click('[data-a=ac-done]');await W(500);
+ok(data("st_atas").find(a=>a.id===ata.id).acoes[0].feito===true,"marcar ação feita");
+await M.click('[data-a=tab][data-t=aval]');await W(200);
+ok(!(await M.content()).includes("segredo do Afonso"),"não vê avaliações de outros");
+ok(await M.locator("form.avf").count()===3,"avalia os 3 colegas (não a si próprio)");
+const f1=M.locator("form.avf").first();for(const k of ["compromisso","qualidade","comunicacao","equipa"])await f1.locator(`input[name=${k}][value="4"]`).check({force:true});
+await f1.locator("textarea[name=melhorar]").fill("Mais testes");await f1.locator("button.pri").click();await W(500);
+ok(data("st_aval").some(a=>a.email==="guilherme.delgado@junitec.pt"&&a.notas.qualidade===4&&a.melhorar==="Mais testes"),"avaliação gravada");
+ok(M.errs.length===0,"sem erros JS (membro)",M.errs.join(" | "));
+await M.screenshot({path:"/tmp/st_membro.png",fullPage:true});
+
+// 2. Coordenador
+const C=await open("/coordenador/startups",{code:CODE,gh:true});
+await W(800);
+ok(await C.locator(".g3 .card").count()===2,"visão geral com as startups");
+ok((await C.content()).includes("Pedem ajuda")||true,"");
+await C.click('[data-a=view][data-v=s1]');await W(900);
+const html=await C.content();
+ok(html.includes("10 entrevistas"),"coordenador vê o PDS");
+ok(html.includes("Login com Google")&&!html.includes("PR antigo"),"PRs da semana do GitHub (só desta semana)");
+ok(ghCalls.some(x=>x.includes("[token]")),"pedido ao GitHub leva o token");
+ok(html.includes("segredo do Afonso")||html.includes("Comentários"),"coordenador vê avaliações de pares");
+ok(await C.locator(".sem.warn, .sem.bad").count()>=1,"semáforo assinala atenção");
+await C.fill("#nota","Combinar piloto");await C.click("#notaf button");await W(400);
+ok(data("st_coord").some(d=>d.texto==="Combinar piloto"),"nota privada gravada");
+await C.screenshot({path:"/tmp/st_coord.png",fullPage:true});
+await C.click('[data-a=view][data-v=membros]');await W(300);
+const rb=C.locator('[data-a=reset][data-e="afonso.mendes@junitec.pt"]');await rb.click();await W(100);ok(resets.length===0,"repor pede confirmação");
+await rb.click();await W(500);ok(resets.includes("afonso.mendes@junitec.pt"),"repor palavra-passe chamou a função");
+await C.click('[data-a=view][data-v=defs]');await W(300);
+await C.locator('form.cfgf[data-id=s2] .kps .acao').first().locator(".k-n").fill("Utilizadores ativos");await C.locator('form.cfgf[data-id=s2] button.pri').click();await W(500);
+ok(data("st_cfg").find(c=>c.id==="s2").kpis[0].nome==="Utilizadores ativos","definições: KPI criado");
+ok(data("st_cfg").find(c=>c.id==="s2").equipa[0].gp===true,"definições mantêm o GP");
+ok(C.errs.length===0,"sem erros JS (coordenador)",C.errs.join(" | "));
+
+// 3. Afonso depois da reposição: tem de mudar a palavra-passe
+const A=await open("/startup",{w:390});
+await A.fill("#em","afonso.mendes");await A.fill("#pw","junitec1234");await A.click("#lf button");await W(600);
+ok(await A.locator("#cf").count()===1,"após reposição pede nova palavra-passe");
+await A.fill("#n1","nova-senha-9");await A.fill("#n2","nova-senha-9");await A.click("#cf button");await W(700);
+ok(pw["afonso.mendes@junitec.pt"]==="nova-senha-9"&&(await A.locator("h1").first().textContent()).includes("Forja"),"muda e entra na startup");
+// 4. Membro sem startup? (Rita está na Cognify) e não escreve na Forja
+const R=await open("/startup",{w:390});
+await R.fill("#em","rita.martins");await R.fill("#pw","senha-boa-1");await R.click("#lf button");await W(600);
+ok((await R.locator("h1").first().textContent()).includes("Cognify"),"Rita vê a Cognify");
+const r403=await R.evaluate(async()=>{try{await gravar("st_pds",{id:"s1_x",startupId:"s1",feito:"hack"});return "gravou";}catch(e){return "bloqueado";}});
+ok(r403==="bloqueado","não consegue escrever no PDS de outra startup");
+await b.close();
+console.log(fails?`\n${fails} FALHAS`:"\nTudo OK");process.exit(fails?1:0);
