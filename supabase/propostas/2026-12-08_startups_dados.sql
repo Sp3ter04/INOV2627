@@ -1,6 +1,7 @@
 -- Dados iniciais da área das startups (8 dez 2026). Corre depois de 003, equipas e 004. Idempotente.
 -- Mapeamento: startup -> ideia -> marca
-create temp table _m(sid text, ideia text, marca text) on commit drop;
+drop table if exists pg_temp._m;
+create temp table _m(sid text, ideia text, marca text);
 insert into _m values ('2hz9akvqyjlz','mlvo1t7vddgl','Forja'),('gn5dpya4yuc0','5aiiw5h9qgna','MONZAI'),('u925cd2cyqfr','b209vuw25iyn','Cognify');
 
 -- 1. Nome da startup passa a ser a marca; o título da ideia fica em ideiaTitulo (só se ainda não existir)
