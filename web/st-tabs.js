@@ -2,7 +2,10 @@
    Cada página define o objeto global `st` (com as listas def, orc, com, ev, kpi) e preenche `W`. Tudo guarda sozinho (sem botão),
    com um único pedido ao Supabase por alteração (e só depois de parares de escrever). Sem servidor, sem tempo real. */
 "use strict";
-const W = { coord: false, sid: () => "", cfg: () => ({}), me: () => "", re() { }, ext: () => ({}), loadExt() { }, gOk: () => false };
+const W = { coord: false, sid: () => "", cfg: () => ({}), me: () => "", email: () => "", gp: () => false, re() { }, ext: () => ({}), loadExt() { }, gOk: () => false };
+/* O GP (gestor de projeto) decide os itens gerais (nome, site, pitch deck); o coordenador pode tudo. */
+const podeGeral = () => W.coord || W.gp();
+const papelN = p => p === "Gestor de produto" ? "Gestor de projeto" : (p || "");
 
 /* ---------- calendário do programa (igual ao da app principal) ---------- */
 const EV = [
@@ -47,7 +50,7 @@ const GH_KEY = "inov-gh-token";
 const repoDe = s => { s = String(s || "").trim().replace(/\.git$/, ""); const m = s.match(/github\.com\/([^/\s]+\/[^/\s#?]+)/); return m ? m[1] : (/^[\w.-]+\/[\w.-]+$/.test(s) ? s : ""); };
 async function gh(path) {
   const t = lsGet(GH_KEY), r = await fetch("https://api.github.com" + path, { headers: Object.assign({ Accept: "application/vnd.github+json" }, t ? { Authorization: "Bearer " + t } : {}) });
-  if (r.status === 404 || r.status === 403) throw new Error(W.coord ? (t ? "Sem acesso ao repositório (confirma o token e se foste adicionado como colaborador)." : "Repositório privado: põe o teu token GitHub em Definições.") : "Repositório privado: a atividade só aparece ao coordenador.");
+  if (r.status === 404 || r.status === 403) throw new Error(W.coord ? (t ? "Sem acesso ao repositório (confirma o token e se foste adicionado como colaborador)." : "Repositório privado: põe o teu token GitHub em Definições.") : (t ? "Sem acesso ao repositório com o teu token (precisas de ser colaborador)." : "Repositório privado: junta o teu token GitHub em «Eu» para veres a atividade."));
   if (r.status === 401) throw new Error("Token GitHub inválido ou expirado.");
   if (!r.ok) throw new Error("GitHub respondeu " + r.status);
   return r.json();
@@ -185,7 +188,6 @@ function pMvp() {
 /* ====================== Organização interna (Drive e links) ====================== */
 function driveHtml(e, pasta) {
   if (!pasta) return `<div class="empty">Ainda não há pasta da Drive.${W.coord ? " Junta o link em Definições." : " O coordenador junta-a."}</div>`;
-  if (!W.coord) return `<p class="note">O resumo das alterações na Drive aparece só ao coordenador.</p>`;
   if (!W.gOk()) return `<button type="button" class="pri" data-a="google">Entrar com Google para ver alterações</button>`;
   const x = e && e.d; if (!x) return `<p class="note">Carrega em «Ver o que mudou».</p>`;
   if (x.carregar) return `<p class="note">A carregar…</p>`;
@@ -195,8 +197,8 @@ function driveHtml(e, pasta) {
 }
 function pOrg() {
   const D = defDoc(), c = W.cfg(), links = D.links || [], pasta = c.drive;
-  return `<div class="card"><div class="row" style="margin:0 0 6px"><h2 style="margin:0">Drive</h2>${c.drive ? `<a href="${esc(c.drive)}" target="_blank" rel="noopener">Abrir pasta</a>` : ""}<span class="sp"></span>${W.coord && c.drive ? `<button type="button" class="pri" data-wc="ext">Ver o que mudou</button>` : ""}</div>
-   ${W.coord ? semNav(st.sem) : ""}<div style="margin-top:8px">${driveHtml(W.ext(), pasta)}</div></div>
+  return `<div class="card"><div class="row" style="margin:0 0 6px"><h2 style="margin:0">Drive</h2>${c.drive ? `<a href="${esc(c.drive)}" target="_blank" rel="noopener">Abrir pasta</a>` : ""}<span class="sp"></span>${c.drive && W.gOk() ? `<button type="button" class="pri" data-wc="ext">Ver o que mudou</button>` : ""}</div>
+   ${semNav(st.sem)}<div style="margin-top:8px">${driveHtml(W.ext(), pasta)}</div></div>
   <div class="card"><h2>Links úteis</h2><p class="note">Tudo o que a equipa precisa de encontrar depressa: Figma, Notion, contratos, calendário, contactos.</p>
    ${links.length ? `<div class="tw"><table class="sheet"><thead><tr><th>Nome</th><th>Link</th><th></th></tr></thead><tbody>${links.map(l => `<tr data-l="${esc(l.id)}"><td>${inp('data-w="lk" data-f="nome" placeholder="Ex.: Figma"', l.nome)}</td><td>${inp('data-w="lk" data-f="url" placeholder="https://…"', l.url, "wd")}</td><td>${/^https?:\/\//.test(l.url || "") ? `<a href="${esc(l.url)}" target="_blank" rel="noopener">abrir</a>` : ""} <button type="button" class="lnk" data-wc="ldel" aria-label="Apagar">✕</button></td></tr>`).join("")}</tbody></table></div>` : `<p class="note">Sem links.</p>`}
    <div class="row"><button type="button" data-wc="ladd">+ Link</button></div></div>`;
@@ -204,15 +206,16 @@ function pOrg() {
 
 /* ====================== Equipa (definições da startup) ====================== */
 function pEquipa() {
-  const D = defDoc(), c = W.cfg(), eq = c.equipa || [], f = D.funcoes || {}, g = D.github || {};
+  const D = defDoc(), c = W.cfg(), eq = c.equipa || [], f = D.funcoes || {}, g = D.github || {}, geral = podeGeral(), ro = geral ? "" : "readonly";
   const lk = u => /^https?:\/\//.test(u || "") ? ` <a href="${esc(u)}" target="_blank" rel="noopener">abrir</a>` : "";
-  return `<div class="card"><h2>Equipa e responsabilidades</h2><p class="note">Quem é o GP e no que cada pessoa está a trabalhar agora. A equipa e o coordenador podem editar.</p>
+  const ed = m => W.coord || W.gp() || lc(m.email) === lc(W.email()) ? "" : "readonly";
+  return `<div class="card"><h2>Equipa e responsabilidades</h2><p class="note">Quem é o GP (gestor de projeto) e no que cada pessoa está a trabalhar agora. Cada um edita a sua linha; o GP e o coordenador editam todas.</p>
    <div class="tw"><table class="sheet"><thead><tr><th>Membro</th><th>Papel</th><th>Está encarregue de (agora)</th><th>GitHub</th></tr></thead><tbody>
-   ${eq.map(m => `<tr data-e="${esc(m.email)}"><th>${esc(m.nome)}${m.gp ? ` <span class="pill">GP</span>` : ""}</th><td>${esc(m.papel || "")}</td><td>${inp('data-w="fn" data-f="f" placeholder="Ex.: protótipo da app, entrevistas, contactos com clientes"', f[m.email], "wd")}</td><td>${inp('data-w="fn" data-f="g" placeholder="utilizador"', g[m.email])}</td></tr>`).join("")}</tbody></table></div></div>
-  <div class="card"><h2>Site e pitch deck</h2>
-   <div class="row2"><div><label>Site</label>${inp('data-w="sd" data-f="site" placeholder="https://…"', D.site)}${lk(D.site)}</div>
-   <div><label>Pitch deck (link)</label>${inp('data-w="sd" data-f="deck" placeholder="https://…"', D.deck)}${lk(D.deck)}</div></div>
-   <div class="row2"><div><label>Pitch deck atualizado em</label>${inp('data-w="sd" data-f="deckData" type="date"', D.deckData)}</div><div></div></div></div>`;
+   ${eq.map(m => `<tr data-e="${esc(m.email)}"><th>${esc(m.nome)}${m.gp ? ` <span class="pill">GP</span>` : ""}</th><td>${esc(m.gp ? "Gestor de projeto" : papelN(m.papel))}</td><td>${inp(`data-w="fn" data-f="f" placeholder="Ex.: protótipo da app, entrevistas, contactos com clientes" ${ed(m)}`, f[m.email], "wd")}</td><td>${inp(`data-w="fn" data-f="g" placeholder="utilizador" ${ed(m)}`, g[m.email] || m.github)}</td></tr>`).join("")}</tbody></table></div></div>
+  <div class="card"><h2>Site e pitch deck</h2>${geral ? "" : `<p class="note">Só o GP altera estes campos. Para pedires uma alteração, usa «Propor ao GP» no separador Eu.</p>`}
+   <div class="row2"><div><label>Site</label>${inp(`data-w="sd" data-f="site" placeholder="https://…" ${ro}`, D.site)}${lk(D.site)}</div>
+   <div><label>Pitch deck (link)</label>${inp(`data-w="sd" data-f="deck" placeholder="https://…" ${ro}`, D.deck)}${lk(D.deck)}</div></div>
+   <div class="row2"><div><label>Pitch deck atualizado em</label>${inp(`data-w="sd" data-f="deckData" type="date" ${ro}`, D.deckData)}</div><div></div></div></div>`;
 }
 
 /* ====================== painéis e eventos ====================== */
@@ -240,8 +243,8 @@ const H = {
   ev(t) { const e = EV.find(x => x.id === t.dataset.e), d = clone(eDoc(e, L("st_eval").find(x => x.evento === e.id))); d[t.dataset.f] = t.dataset.f === "budget" ? num(t.value) : t.value; salvar("st_eval", d); },
   mv(t) { const li = t.closest("li"), D = defDoc(), m = (D.mvp || []).find(x => x.id === li.dataset.m); if (!m) return; m[t.dataset.f] = t.type === "checkbox" ? t.checked : t.value.trim(); saveDef(D); if (t.type === "checkbox") W.re(); },
   lk(t) { const tr = t.closest("tr"), D = defDoc(), l = (D.links || []).find(x => x.id === tr.dataset.l); if (!l) return; l[t.dataset.f] = t.value.trim(); saveDef(D); },
-  fn(t) { const tr = t.closest("tr"), D = defDoc(), e = tr.dataset.e; D[t.dataset.f === "f" ? "funcoes" : "github"] = Object.assign({}, D[t.dataset.f === "f" ? "funcoes" : "github"] || {}, { [e]: t.value.trim() }); saveDef(D); },
-  sd(t) { const D = defDoc(); D[t.dataset.f] = t.value.trim(); if (t.dataset.f === "deck" && D.deck && !D.deckData) D.deckData = HOJE; saveDef(D); if (t.dataset.f === "deck") W.re(); }
+  fn(t) { const tr = t.closest("[data-e]"), D = defDoc(), e = tr.dataset.e; if (!(W.coord || W.gp() || lc(e) === lc(W.email()))) return; D[t.dataset.f === "f" ? "funcoes" : "github"] = Object.assign({}, D[t.dataset.f === "f" ? "funcoes" : "github"] || {}, { [e]: t.value.trim() }); saveDef(D); },
+  sd(t) { if (!podeGeral()) return; const D = defDoc(); D[t.dataset.f] = t.value.trim(); if (t.dataset.f === "deck" && D.deck && !D.deckData) D.deckData = HOJE; saveDef(D); if (t.dataset.f === "deck" || t.dataset.f === "nome") W.re(); }
 };
 const HC = {
   kadd() { const D = defDoc(); D.kpis = (D.kpis || []).concat({ id: nid("k"), nome: "", meta: "", cp1: "", cp2: "", cp3: "" }); saveDef(D); W.re(); },

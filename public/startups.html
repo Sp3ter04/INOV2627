@@ -5,6 +5,7 @@
 <title>Startups · Coordenador · Inovação 26/27</title>
 <link rel="stylesheet" href="/st.css">
 <script src="/st-core.js"></script>
+<script src="/st-tabs.js"></script>
 </head><body>
 <main id="app" aria-live="polite"><p class="wrap note">A carregar…</p></main>
 <script>
@@ -12,11 +13,11 @@
 /* /coordenador/startups · acompanhamento semanal das startups do Innovation Hub.
    Custos: sem funções na Vercel e sem tempo real no Supabase. Lê tudo numa chamada ao abrir;
    GitHub, Drive e horas só se pedem ao abrir cada startup e ficam em cache neste separador. */
-const GH_KEY = "inov-gh-token";
-const st = { ok: false, cfgs: [], ideias: {}, pds: [], atas: [], kpi: [], aval: [], coord: {}, membros: [], sem: SEM_ATUAL, view: "geral", mes: mesDe(HOJE), edAta: null, ext: {}, msg: "", load: true };
+const st = { ok: false, cfgs: [], ideias: {}, pds: [], pdsm: [], prop: [], atas: [], kpi: [], def: [], orc: [], com: [], ev: [], aval: [], coord: {}, membros: [], sem: SEM_ATUAL, view: "geral", tab: "semana", mes: mesDe(HOJE), edAta: null, ext: {}, msg: "", load: true };
 const cfgDe = id => st.cfgs.find(c => c.id === id);
 const ccfg = () => st.coord.cfg || {};
 const metaH = () => Number(ccfg().metaHoras) || 15;
+G.cid = () => ccfg().googleClientId || "";
 
 async function entrar(code) {
   S0.code = code;
@@ -26,61 +27,14 @@ async function entrar(code) {
 }
 async function carregar() {
   st.load = true; render();
-  const [d, m] = await Promise.all([lerDocs(["st_cfg", "st_pds", "st_atas", "st_kpi", "st_aval", "st_coord", "startups"]), rest("membros?select=email,nome&order=nome")]);
+  const [d, m] = await Promise.all([lerDocs(["st_cfg", "st_pds", "st_pdsm", "st_prop", "st_atas", "st_kpi", "st_def", "st_orc", "st_com", "st_eval", "st_aval", "st_coord", "startups"]), rest("membros?select=email,nome&order=nome")]);
   const by = c => d.filter(x => x.col === c).map(x => x.data);
   st.cfgs = by("st_cfg").sort((a, b) => String(a.marca).localeCompare(String(b.marca)));
   st.ideias = Object.fromEntries(by("startups").map(s => [s.id, s]));
-  st.pds = by("st_pds"); st.atas = by("st_atas").sort((a, b) => String(b.data).localeCompare(String(a.data)));
-  st.kpi = by("st_kpi"); st.aval = by("st_aval");
+  st.pds = by("st_pds"); st.pdsm = by("st_pdsm"); st.prop = by("st_prop"); st.atas = by("st_atas").sort((a, b) => String(b.data).localeCompare(String(a.data)));
+  st.kpi = by("st_kpi"); st.aval = by("st_aval"); st.def = by("st_def"); st.orc = by("st_orc"); st.com = by("st_com"); st.ev = by("st_eval");
   st.coord = Object.fromEntries(d.filter(x => x.col === "st_coord").map(x => [x.id, x.data]));
   st.membros = m || []; st.load = false; render();
-}
-
-/* ---------- GitHub (token só neste browser) ---------- */
-const repoDe = s => { s = String(s || "").trim().replace(/\.git$/, ""); const m = s.match(/github\.com\/([^/\s]+\/[^/\s#?]+)/); return m ? m[1] : (/^[\w.-]+\/[\w.-]+$/.test(s) ? s : ""); };
-async function gh(path) {
-  const t = lsGet(GH_KEY), r = await fetch("https://api.github.com" + path, { headers: Object.assign({ Accept: "application/vnd.github+json" }, t ? { Authorization: "Bearer " + t } : {}) });
-  if (r.status === 404 || r.status === 403) throw new Error(t ? "Sem acesso ao repositório (confirma o token e se foste adicionado como colaborador)." : "Repositório privado: põe o teu token GitHub em Definições.");
-  if (r.status === 401) throw new Error("Token GitHub inválido ou expirado.");
-  if (!r.ok) throw new Error("GitHub respondeu " + r.status);
-  return r.json();
-}
-async function ghSemana(repo, s) {
-  const de = new Date(s + "T00:00:00"), ate = new Date(addD(s, 7) + "T00:00:00"), na = x => x && new Date(x) >= de && new Date(x) < ate;
-  const [pulls, commits] = await Promise.all([gh(`/repos/${repo}/pulls?state=all&sort=updated&direction=desc&per_page=50`), gh(`/repos/${repo}/commits?since=${de.toISOString()}&until=${ate.toISOString()}&per_page=100`)]);
-  const prs = pulls.filter(p => na(p.created_at) || na(p.merged_at) || na(p.closed_at) || na(p.updated_at))
-    .map(p => ({ n: p.number, t: p.title, u: p.html_url, by: p.user ? p.user.login : "", estado: p.merged_at ? "merged" : p.draft ? "draft" : p.state, criado: na(p.created_at), merged: na(p.merged_at) }));
-  const porAutor = {}; commits.forEach(c => { const a = c.author ? c.author.login : (c.commit.author || {}).name || "?"; porAutor[a] = (porAutor[a] || 0) + 1; });
-  return { prs, commits: commits.length, porAutor };
-}
-
-/* ---------- Google Drive (login Google do coordenador, só leitura de metadados) ---------- */
-let gTok = null; try { const g = JSON.parse(sessionStorage.getItem("inov-gtok") || "null"); if (g && g.e > Date.now()) gTok = g.t; } catch (x) { }
-const pastaDe = s => { s = String(s || ""); const m = s.match(/folders\/([\w-]{10,})/) || s.match(/[?&]id=([\w-]{10,})/); return m ? m[1] : (/^[\w-]{10,}$/.test(s.trim()) ? s.trim() : ""); };
-function gLoad() { return new Promise((ok, ko) => { if (window.google && google.accounts) return ok(); const s = document.createElement("script"); s.src = "https://accounts.google.com/gsi/client"; s.onload = ok; s.onerror = () => ko(new Error("Não foi possível carregar o login Google.")); document.head.appendChild(s); }); }
-async function gLogin() {
-  const cid = ccfg().googleClientId; if (!cid) throw new Error("Falta o Google Client ID em Definições.");
-  await gLoad();
-  return new Promise((ok, ko) => google.accounts.oauth2.initTokenClient({ client_id: cid, scope: "https://www.googleapis.com/auth/drive.metadata.readonly", callback: r => { if (r.error) return ko(new Error(r.error)); gTok = r.access_token; try { sessionStorage.setItem("inov-gtok", JSON.stringify({ t: gTok, e: Date.now() + (Number(r.expires_in) - 60) * 1000 })); } catch (x) { } ok(); } }).requestAccessToken());
-}
-async function gd(q, tok) {
-  const p = new URLSearchParams({ q, pageSize: "1000", supportsAllDrives: "true", includeItemsFromAllDrives: "true", fields: "nextPageToken,files(id,name,mimeType,modifiedTime,createdTime,lastModifyingUser(displayName),webViewLink)" });
-  if (tok) p.set("pageToken", tok);
-  const r = await fetch("https://www.googleapis.com/drive/v3/files?" + p, { headers: { Authorization: "Bearer " + gTok } });
-  if (r.status === 401) { gTok = null; sessionStorage.removeItem("inov-gtok"); throw new Error("A sessão Google expirou. Entra outra vez."); }
-  if (r.status === 404) throw new Error("Pasta não encontrada ou sem acesso. Pede à equipa para partilhar a pasta contigo.");
-  if (!r.ok) throw new Error("Drive respondeu " + r.status);
-  return r.json();
-}
-async function driveSemana(folder, s) {
-  const de = new Date(s + "T00:00:00"), ate = new Date(addD(s, 7) + "T00:00:00"), out = [], fila = [folder], vistos = new Set();
-  while (fila.length && vistos.size < 60) {          // percorre subpastas (até 60 pastas)
-    const id = fila.shift(); if (vistos.has(id)) continue; vistos.add(id);
-    let tok = ""; do { const j = await gd(`'${id}' in parents and trashed=false`, tok); tok = j.nextPageToken;
-      (j.files || []).forEach(f => { if (f.mimeType === "application/vnd.google-apps.folder") fila.push(f.id); else { const m = new Date(f.modifiedTime); if (m >= de && m < ate) out.push({ nome: f.name, u: f.webViewLink, quem: (f.lastModifyingUser || {}).displayName || "", em: f.modifiedTime, novo: new Date(f.createdTime) >= de }); } });
-    } while (tok);
-  }
-  return out.sort((a, b) => b.em.localeCompare(a.em));
 }
 
 /* ---------- Horas (app horas-junitec) ----------
@@ -110,6 +64,7 @@ const horasSemana = async (cfg, s, forcar) => { const rows = await horasTodas(s,
 
 /* Junta GitHub, Drive e horas de uma startup numa semana (com cache neste separador). */
 function extKey(id, s) { return id + "|" + s; }
+function extCache(id, s) { const k = extKey(id, s); if (st.ext[k]) return; try { const v = JSON.parse(sessionStorage.getItem("inov-ext:" + k) || "null"); if (v) st.ext[k] = v; } catch (x) { } }
 async function carregarExt(id, s, forcar) {
   const k = extKey(id, s), c = cfgDe(id); if (!c) return;
   if (!forcar) { try { const v = JSON.parse(sessionStorage.getItem("inov-ext:" + k) || "null"); if (v) { st.ext[k] = v; } } catch (x) { } }
@@ -117,7 +72,10 @@ async function carregarExt(id, s, forcar) {
   const job = async (campo, fn) => { if (!forcar && e[campo] && !e[campo].erro) return; e[campo] = { carregar: true }; try { e[campo] = { v: await fn() }; } catch (x) { e[campo] = { erro: x.message }; } };
   const tarefas = [];
   const repo = repoDe(c.repo); if (repo) tarefas.push(job("g", () => ghSemana(repo, s)));
-  if ((ccfg().horas || {}).url) tarefas.push(job("h", () => horasSemana(c, s, forcar)));
+  if ((ccfg().horas || {}).url) tarefas.push(job("h", async () => {
+    const rows = await horasSemana(c, s, forcar && !semFechada(s));
+    if (rows) { const d = { id: pdsId(id, s), startupId: id, semana: s, rows, em: new Date().toISOString() }; try { await gravar("st_horas", d); } catch (x) { } }   // a equipa lê as horas daqui (nunca vê o código da horas-junitec)
+    return rows; }));
   const pasta = pastaDe(c.drive); if (pasta && gTok) tarefas.push(job("d", () => driveSemana(pasta, s)));
   await Promise.all(tarefas);
   try { sessionStorage.setItem("inov-ext:" + k, JSON.stringify(e)); } catch (x) { }
@@ -133,12 +91,7 @@ document.addEventListener("focusout", () => setTimeout(() => { if (pend && !aEsc
 const pdsDe = (id, s) => st.pds.find(x => x.startupId === id && x.semana === s);
 const kpiDe = id => st.kpi.filter(x => x.startupId === id);
 const atasDe = id => st.atas.filter(x => x.startupId === id);
-function horasResumo(c, rows) {
-  const por = {}; (c.equipa || []).forEach(m => por[lc(m.email)] = { nome: m.nome, h: 0, tarefas: [] });
-  (rows || []).forEach(r => { const p = por[lc(r.email)]; if (!p) return; p.h += Number(r.horas) || 0; if (r.tarefa) p.tarefas.push(r); });
-  const tot = Object.values(por).reduce((a, p) => a + p.h, 0), meta = (c.equipa || []).length * metaH();
-  return { por, tot, meta, pct: meta ? Math.round(tot / meta * 100) : 0 };
-}
+const horasResumo = (c, rows) => horasPor(c, rows, metaH());
 function semaforo(id, s) {
   const c = cfgDe(id), R = []; let lv = 0; const up = (n, t) => { R.push(t); lv = Math.max(lv, n); };
   const p = pdsDe(id, s), e = st.ext[extKey(id, s)] || {};
@@ -148,10 +101,10 @@ function semaforo(id, s) {
   const at = acoesDe(atasDe(id)).filter(atrasada).length; if (at >= 3) up(2, at + " ações em atraso"); else if (at) up(1, at + (at > 1 ? " ações em atraso" : " ação em atraso"));
   if (e.h && e.h.v) { const h = horasResumo(c, e.h.v); if (h.pct < 50) up(2, `Horas: ${fmtH(h.tot)} de ${h.meta} h (${h.pct}%)`); else if (h.pct < 85) up(1, `Horas: ${fmtH(h.tot)} de ${h.meta} h (${h.pct}%)`); }
   if (e.g && e.g.v && !e.g.v.prs.length && !e.g.v.commits && (semFechada(s) || dOf(HOJE).getDay() % 6 === 0)) up(1, "Sem atividade no GitHub");
-  if ((c.kpis || []).length && semFechada(s) && !st.kpi.some(x => x.startupId === id && x.semana === s)) up(1, "KPIs da semana por preencher");
+  if (kpisDe(id).length && semFechada(s) && !st.kpi.some(x => x.startupId === id && x.semana === s)) up(1, "KPIs da semana por preencher");
+  if (semFechada(s) && !st.com.some(x => x.startupId === id && x.semana === s)) up(1, "Comercial da semana por preencher");
   return { lv, R };
 }
-const fmtH = n => (Math.round(n * 10) / 10).toString().replace(".", ",");
 const LV = [["ok", "Em dia"], ["warn", "Atenção"], ["bad", "Precisa de ação"]];
 function semHtml(id, s) { const { lv, R } = semaforo(id, s); return `<div class="sem ${LV[lv][0]}"><span class="dot" aria-hidden="true"></span><div><div>${LV[lv][1]}</div>${R.length ? `<ul>${R.map(r => `<li>${esc(r)}</li>`).join("")}</ul>` : ""}</div></div>`; }
 
@@ -168,7 +121,7 @@ function topo() {
 function geralHtml() {
   const s = st.sem;
   if (!st.cfgs.length) return `<div class="empty">Ainda não há startups configuradas. Vai a Definições.</div>`;
-  return `${semNav(s)}<div class="row"><button type="button" data-a="resumo">Copiar resumo para o PDS</button><span class="note">Bullets da semana das 3 startups, prontos a colar.</span></div>
+  return `${semNav(s)}<div class="row"><button type="button" class="pri" data-a="todos">Atualizar tudo</button><button type="button" data-a="resumo">Copiar resumo para o PDS</button><span class="note">Bullets da semana das 3 startups, prontos a colar.</span></div>
   <div class="g3" style="margin-top:12px">${st.cfgs.map(c => { const p = pdsDe(c.id, s), e = st.ext[extKey(c.id, s)] || {}, at = acoesDe(atasDe(c.id)).filter(atrasada).length;
     const h = e.h && e.h.v ? horasResumo(c, e.h.v) : null, g = e.g && e.g.v;
     return `<div class="card"><h2><button type="button" class="lnk" style="font-size:inherit;padding:0" data-a="view" data-v="${esc(c.id)}">${esc(c.marca)} ›</button></h2>${semHtml(c.id, s)}
@@ -178,9 +131,14 @@ function geralHtml() {
       <div class="kv"><span>Ações em atraso</span><b>${at}</b></div>
       ${p && p.ajuda ? `<p class="note"><b>Pedem ajuda:</b> ${esc(p.ajuda)}</p>` : ""}</div>`; }).join("")}</div>`;
 }
-function startupHtml(id) {
+function pdsmCard(id, s) {
+  const c = cfgDe(id), L = st.pdsm.filter(x => x.startupId === id && x.semana === s), eq = c.equipa || [], em = new Set(L.map(x => lc(x.email))), falta = eq.filter(m => !em.has(lc(m.email)));
+  const C = [["feito", "Fez"], ["proximo", "Vai fazer"], ["bloqueios", "Bloqueios"], ["ajuda", "Ajuda"]];
+  return `<div class="card"><h2>PDS individuais</h2><p class="note">${L.length} de ${eq.length} entregues${falta.length ? ` · faltam: ${falta.map(m => esc(m.nome)).join(", ")}` : ""}. O PDS da startup é o que o GP junta destes.</p>
+   ${L.map(x => `<details><summary><b>${esc(x.nome || nomeDe(c, x.email))}</b> <span class="note">${fDH(x.em)}</span></summary>${C.filter(([k]) => x[k]).map(([k, l]) => `<p><span class="note">${l}</span><br>${brl(x[k])}</p>`).join("") || `<p class="note">Vazio.</p>`}</details>`).join("")}</div>`;
+}
+function semanaPanel(id) {
   const c = cfgDe(id), s = st.sem, p = pdsDe(id, s), e = st.ext[extKey(id, s)] || {}, ideia = st.ideias[id] || {};
-  if (st.edAta !== null) return ataForm(c, st.edAta ? st.atas.find(a => a.id === st.edAta) : null);
   const repo = repoDe(c.repo), pasta = pastaDe(c.drive), nota = st.coord["nota_" + id + "_" + s] || {};
   const bloco = (x, vazio) => !x ? vazio : x.carregar ? `<p class="note">A carregar…</p>` : x.erro ? `<p class="note" style="color:var(--bad)">${esc(x.erro)}</p>` : null;
   // horas
@@ -198,23 +156,47 @@ function startupHtml(id) {
   let dHtml = !pasta ? `<div class="empty">Sem pasta da Drive. Junta o link em Definições.</div>` : !gTok ? `<button type="button" class="pri" data-a="google">Entrar com Google para ver alterações</button>` : bloco(e.d, `<p class="note">A carregar…</p>`);
   if (dHtml === null) { const L = e.d.v; dHtml = L.length ? `<ul class="acl">${L.slice(0, 40).map(f => `<li><a href="${esc(f.u)}" target="_blank" rel="noopener">${esc(f.nome)}</a> ${f.novo ? `<span class="pill ok">novo</span>` : ""} <span class="note">${esc(f.quem)} · ${fDH(f.em)}</span></li>`).join("")}</ul>${L.length > 40 ? `<p class="note">+${L.length - 40} ficheiros</p>` : ""}` : `<p class="note">Nada alterado nesta semana.</p>`; }
   const at = atasDe(id);
-  return `<h1>${esc(c.marca)} <span class="note">${esc(ideia.nome || "")}</span></h1>
-  <p class="note">${(c.equipa || []).map(m => esc(m.nome) + (m.gp ? " (GP)" : "")).join(" · ")}${repo ? ` · <a href="https://github.com/${esc(repo)}" target="_blank" rel="noopener">GitHub</a>` : ""}${c.drive ? ` · <a href="${esc(c.drive)}" target="_blank" rel="noopener">Drive</a>` : ""}</p>
-  ${semNav(s)}<div class="row"><button type="button" data-a="recarregar">Atualizar GitHub, Drive e horas</button></div>
+  return `${semNav(s)}<div class="row"><button type="button" data-a="recarregar">Ver o que mudou</button><span class="note">GitHub, Drive e horas só se consultam quando carregas aqui.</span></div>
+  ${mudouHtml(id, s)}
   <div style="margin-top:12px">${semHtml(id, s)}</div>
   <div class="grid">
    <div class="card"><h2>Ponto de situação</h2>${p ? `<p><span class="pill ${(ESTADOS[p.estado] || [, "mut"])[1]}">${esc((ESTADOS[p.estado] || ["Sem estado"])[0])}</span> <span class="note">${esc(p.autorNome || p.autor)} · ${fDH(p.em)}</span></p>
      ${[["Fizemos", p.feito], ["Próxima semana", p.proximo], ["Bloqueios", p.bloqueios], ["Pedem ajuda", p.ajuda]].filter(x => x[1]).map(([t, v]) => `<h3>${t}</h3><p>${brl(v)}</p>`).join("")}` : `<div class="empty">${semFechada(s) ? "Não entregaram o PDS desta semana." : "Ainda não entregaram (prazo: domingo 23h59)."}</div>`}</div>
+   ${pdsmCard(id, s)}
    <div class="card"><h2>Horas e tarefas</h2>${hHtml}</div>
    <div class="card"><h2>GitHub</h2>${gHtml}</div>
    <div class="card"><h2>Alterações na Drive</h2>${dHtml}</div>
    <div class="card"><h2>Ações em aberto</h2>${acoesAbertas(at)}</div>
    <form class="card" id="notaf"><h2>Nota privada da semana</h2><p class="note">Só tu vês.</p><textarea id="nota" placeholder="O que combinaste com a equipa, preocupações, próximos passos…">${esc(nota.texto || "")}</textarea><div class="row end"><button class="pri">Guardar nota</button></div></form>
-  </div>
-  <h2 style="margin-top:18px">Atas</h2><div class="row" style="margin:0 0 10px"><button type="button" class="pri" data-a="ata-nova">+ Nova ata</button></div>
-  ${at.length ? at.slice(0, 12).map((a, i) => ataCard(a, i === 0)).join("") : `<div class="empty">Ainda não há atas.</div>`}
-  <div class="card" style="margin-top:12px"><h2>KPIs</h2>${kpiTabela(c, kpiDe(id), 8)}</div>
-  ${avalCoordHtml(c)}`;
+  </div>`;
+}
+function mudouHtml(id, s) {
+  const c = cfgDe(id), e = st.ext[extKey(id, s)];
+  if (!e) return `<div class="card" style="margin-top:12px"><h2>O que mudou</h2><p class="note">Carrega em «Ver o que mudou» para ler GitHub, Drive e horas desta semana.</p></div>`;
+  const l = [], g = e.g && e.g.v, d = e.d && e.d.v, h = e.h && e.h.v ? horasResumo(c, e.h.v) : null;
+  if (g) l.push(`<li><b>GitHub:</b> ${g.prs.length} PRs (${g.prs.filter(x => x.estado === "merged").length} integrados, ${g.prs.filter(x => x.estado === "open").length} abertos), ${g.commits} commits${g.prs.slice(0, 3).map(x => ` · <a href="${esc(x.u)}" target="_blank" rel="noopener">#${x.n} ${esc(x.t)}</a>`).join("")}</li>`);
+  else if (e.g && e.g.erro) l.push(`<li><b>GitHub:</b> <span style="color:var(--bad)">${esc(e.g.erro)}</span></li>`);
+  if (d) l.push(`<li><b>Drive:</b> ${d.length} ficheiros alterados (${d.filter(f => f.novo).length} novos)${d.slice(0, 3).map(f => ` · <a href="${esc(f.u)}" target="_blank" rel="noopener">${esc(f.nome)}</a>`).join("")}</li>`);
+  else if (e.d && e.d.erro) l.push(`<li><b>Drive:</b> <span style="color:var(--bad)">${esc(e.d.erro)}</span></li>`);
+  if (h) l.push(`<li><b>Horas:</b> ${fmtH(h.tot)} de ${h.meta} h (${h.pct}%)</li>`);
+  const cm = st.com.find(x => x.startupId === id && x.semana === s);
+  if (cm) l.push(`<li><b>Comercial:</b> ${cm.abordagens || 0} abordagens · ${cm.reunioes || 0} reuniões · ${cm.leads || 0} leads · ${cm.vendas || 0} vendas</li>`);
+  return `<div class="card" style="margin-top:12px"><h2>O que mudou</h2>${l.length ? `<ul class="acl">${l.join("")}</ul>` : `<p class="note">Sem dados. Confirma o repositório, a pasta da Drive e a ligação às horas em Definições.</p>`}</div>`;
+}
+function atasPanel(id) {
+  const c = cfgDe(id), at = atasDe(id);
+  if (st.edAta !== null) return ataForm(c, st.edAta ? at.find(a => a.id === st.edAta) : null);
+  return `<div class="row" style="margin:0 0 12px"><button type="button" class="pri" data-a="ata-nova">+ Nova ata</button><span class="note">Reuniões com a equipa. Decisões e ações com dono e prazo.</span></div>
+   ${at.length ? at.map((a, i) => ataCard(a, i === 0)).join("") : `<div class="empty">Ainda não há atas.</div>`}`;
+}
+function startupHtml(id) {
+  const c = cfgDe(id), ideia = st.ideias[id] || {}, D = defDe(id) || {}, gp = (c.equipa || []).find(m => m.gp);
+  const T = [["semana", "Semana"], TABS_W[0], ["atas", "Atas"], ...TABS_W.slice(1, 6), ["aval", "Avaliação de pares"], TABS_W[6]];
+  const links = [c.repo ? `<a href="https://github.com/${esc(c.repo)}" target="_blank" rel="noopener">GitHub</a>` : "", c.drive ? `<a href="${esc(c.drive)}" target="_blank" rel="noopener">Drive</a>` : "", D.site ? `<a href="${esc(D.site)}" target="_blank" rel="noopener">Site</a>` : "", D.deck ? `<a href="${esc(D.deck)}" target="_blank" rel="noopener">Pitch deck</a>` : ""].filter(Boolean).join(" · ");
+  const corpo = st.tab === "semana" ? semanaPanel(id) : st.tab === "atas" ? atasPanel(id) : st.tab === "aval" ? avalCoordHtml(c) : (PAINEL[st.tab] || semanaPanel.bind(null, id))();
+  return `<h1>${esc(c.marca)}</h1>${ideia.ideiaTitulo || ideia.nome ? `<p class="note">${esc(ideia.ideiaTitulo || "")}</p>` : ""}
+  <p class="note">${gp ? "GP: " + esc(gp.nome) + " · " : ""}${(c.equipa || []).filter(m => !m.gp).map(m => esc(m.nome)).join(" · ")}${links ? " · " + links : ""}</p>
+  <nav class="tabs" aria-label="Separadores">${T.map(([k, l]) => `<button type="button" data-a="tab" data-t="${k}" ${st.tab === k ? 'aria-current="page"' : ""}>${esc(l)}</button>`).join("")}</nav>${corpo}`;
 }
 function avalCoordHtml(c) {
   const m = st.mes, L = st.aval.filter(a => a.startupId === c.id && a.mes === m), eq = c.equipa || [], meses = [mesDe(HOJE), mesAnt(mesDe(HOJE)), mesAnt(mesAnt(mesDe(HOJE)))];
@@ -235,14 +217,13 @@ function membrosHtml() {
 }
 function defsHtml() {
   const opM = cur => `<option value="">Escolher membro</option>` + st.membros.map(m => `<option value="${esc(m.email)}" ${lc(m.email) === lc(cur) ? "selected" : ""}>${esc(m.nome)} · ${esc(m.email)}</option>`).join("");
-  const PAP = ["Gestor de produto", "Developer", "Ambos"];
+  const PAP = ["Gestor de projeto", "Developer", "Ambos"];
   const cc = ccfg(), h = cc.horas || {};
   return st.cfgs.map(c => `<form class="card cfgf" data-id="${esc(c.id)}"><h2>${esc(c.marca)}</h2>
-   <div class="row2"><div><label>Nome da startup</label><input name="marca" value="${esc(c.marca)}" required></div><div><label>Repositório GitHub</label><input name="repo" value="${esc(c.repo || "")}" placeholder="dono/repo ou link"></div></div>
+   <div class="row2"><div><label>Nome da startup</label><input name="marca" value="${esc(c.marca)}" required>${(defDe(c.id) || {}).nome && defDe(c.id).nome !== c.marca ? `<p class="note">O GP aprovou o nome «${esc(defDe(c.id).nome)}». Passa-o para aqui se quiseres mudar em todo o lado.</p>` : ""}</div><div><label>Repositório GitHub</label><input name="repo" value="${esc(c.repo || "")}" placeholder="dono/repo ou link"></div></div>
    <label>Pasta da Drive</label><input name="drive" value="${esc(c.drive || "")}" placeholder="https://drive.google.com/drive/folders/…">
    <label>Equipa <span class="note">(GP = gestor de projeto)</span></label><div class="eq">${[0, 1, 2, 3, 4].map(i => { const m = (c.equipa || [])[i] || {};
-     return `<div class="acao" style="grid-template-columns:2fr 1fr 1fr auto"><select class="e-m" aria-label="Membro ${i + 1}">${opM(m.email)}</select><select class="e-p" aria-label="Papel">${PAP.map(p => `<option ${p === m.papel ? "selected" : ""}>${p}</option>`).join("")}</select><input class="e-g" placeholder="user GitHub" value="${esc(m.github || "")}" aria-label="Utilizador GitHub"><label class="ck"><input type="radio" name="gp" value="${i}" ${m.gp ? "checked" : ""}> GP</label></div>`; }).join("")}</div>
-   <label>KPIs <span class="note">(meta geral e metas dos checkpoints 6 jan · 19 mar · 11 mai)</span></label><div class="kps">${[...(c.kpis || []), {}, {}].slice(0, Math.max(3, (c.kpis || []).length + 1)).map(k => `<div class="acao" style="grid-template-columns:2fr 1fr 1fr 1fr 1fr 1fr" data-id="${esc(k.id || "")}"><input class="k-n" placeholder="KPI (ex.: Entrevistas a clientes)" value="${esc(k.nome || "")}"><input class="k-u" placeholder="unidade" value="${esc(k.unidade || "")}"><input class="k-m" placeholder="meta" value="${esc(k.meta || "")}"><input class="k-1" placeholder="CP I" value="${esc(k.cp1 || "")}"><input class="k-2" placeholder="CP II" value="${esc(k.cp2 || "")}"><input class="k-3" placeholder="CP III" value="${esc(k.cp3 || "")}"></div>`).join("")}</div>
+     return `<div class="acao" style="grid-template-columns:2fr 1fr 1fr auto"><select class="e-m" aria-label="Membro ${i + 1}">${opM(m.email)}</select><select class="e-p" aria-label="Papel">${PAP.map(p => `<option ${p === papelN(m.papel) ? "selected" : ""}>${p}</option>`).join("")}</select><input class="e-g" placeholder="user GitHub" value="${esc(m.github || "")}" aria-label="Utilizador GitHub"><label class="ck"><input type="radio" name="gp" value="${i}" ${m.gp ? "checked" : ""}> GP</label></div>`; }).join("")}</div>
    <div class="row end"><button class="pri">Guardar ${esc(c.marca)}</button></div></form>`).join("") +
   `<form class="card" id="ghf"><h2>GitHub</h2><p class="note">Token pessoal do teu GitHub, só de leitura. Fica guardado <b>só neste browser</b>, nunca na base de dados. Para repositórios de outra pessoa em que és colaborador, usa um token clássico com o âmbito <code>repo</code> (validade 90 dias). Se as startups criarem uma organização no GitHub e te adicionarem, podes usar um token fine-grained só de leitura.</p>
    <label for="ght">Token</label><input id="ght" type="password" autocomplete="off" placeholder="${lsGet(GH_KEY) ? "guardado (escreve para substituir)" : "ghp_… ou github_pat_…"}">
@@ -256,6 +237,7 @@ function defsHtml() {
    <div class="row2"><div><label for="hn">Função</label><input id="hn" value="${esc(h.fn || "inov_horas")}"></div><div><label for="hc">Código de leitura</label><input id="hc" type="password" autocomplete="off" placeholder="${h.codigo ? "guardado" : ""}"></div></div>
    <div class="row end"><button class="pri">Guardar</button></div></form>`;
 }
+Object.assign(W, { coord: true, sid: () => st.view, cfg: () => cfgDe(st.view) || {}, me: () => COORD, re: () => render(), ext: () => st.ext[extKey(st.view, st.sem)] || {}, loadExt: () => carregarExt(st.view, st.sem, true), gOk: () => !!gTok });
 function render() {
   const A = $("#app");
   if (!st.ok) { A.innerHTML = loginHtml(); return; }
@@ -264,9 +246,9 @@ function render() {
   A.innerHTML = topo() + corpo + `</div>`;
 }
 function abrir(v) {
-  st.view = v; st.edAta = null; render();
-  if (v === "geral") st.cfgs.forEach(c => carregarExt(c.id, st.sem));
-  else if (cfgDe(v)) carregarExt(v, st.sem);
+  st.view = v; st.edAta = null; if (v !== st.ultV) { st.tab = "semana"; st.ultV = v; }
+  if (v === "geral") st.cfgs.forEach(c => extCache(c.id, st.sem)); else if (cfgDe(v)) extCache(v, st.sem);
+  render();
 }
 
 /* ---------- resumo para o PDS do coordenador (só bullets) ---------- */
@@ -292,12 +274,11 @@ document.addEventListener("submit", async e => {
     const c = cfgDe(f.dataset.id), gp = (f.querySelector("input[name=gp]:checked") || {}).value;
     const equipa = [...f.querySelectorAll(".eq .acao")].map((r, i) => { const em = r.querySelector(".e-m").value; if (!em) return null; const m = st.membros.find(x => lc(x.email) === lc(em)) || {};
       return { email: lc(em), nome: m.nome || em, papel: r.querySelector(".e-p").value, github: r.querySelector(".e-g").value.trim(), gp: String(i) === gp }; }).filter(Boolean);
-    const kpis = [...f.querySelectorAll(".kps .acao")].map(r => ({ id: r.dataset.id || nid("k"), nome: r.querySelector(".k-n").value.trim(), unidade: r.querySelector(".k-u").value.trim(), meta: r.querySelector(".k-m").value.trim(), cp1: r.querySelector(".k-1").value.trim(), cp2: r.querySelector(".k-2").value.trim(), cp3: r.querySelector(".k-3").value.trim() })).filter(k => k.nome);
-    const d = Object.assign({}, c, { marca: f.marca.value.trim(), repo: repoDe(f.repo.value) || f.repo.value.trim(), drive: f.drive.value.trim(), equipa, kpis, em: new Date().toISOString() });
+    const d = Object.assign({}, c, { marca: f.marca.value.trim(), repo: repoDe(f.repo.value) || f.repo.value.trim(), drive: f.drive.value.trim(), equipa, em: new Date().toISOString() });
     await guarda(async () => { await gravar("st_cfg", d); Object.assign(c, d); render(); }, "Guardado.");
   }
   else if (f.id === "ghf") { const t = $("#ght").value.trim(); if (t) { lsSet(GH_KEY, t); st.ext = {}; Object.keys(sessionStorage).filter(k => k.startsWith("inov-ext:")).forEach(k => sessionStorage.removeItem(k)); toast("Token guardado neste browser."); render(); } }
-  else if (f.id === "gof") { const d = Object.assign({}, ccfg(), { id: "cfg", googleClientId: $("#gci").value.trim(), metaHoras: Number(String($("#mh").value).replace(",", ".")) || 15 }); await guarda(async () => { await gravar("st_coord", d); st.coord.cfg = d; render(); }); }
+  else if (f.id === "gof") { const d = Object.assign({}, ccfg(), { id: "cfg", googleClientId: $("#gci").value.trim(), metaHoras: Number(String($("#mh").value).replace(",", ".")) || 15 }); await guarda(async () => { await gravar("st_coord", d); st.coord.cfg = d; for (const c of st.cfgs) { const n = Object.assign({}, c, { googleClientId: d.googleClientId, metaHoras: d.metaHoras }); await gravar("st_cfg", n); Object.assign(c, n); } render(); }); }
   else if (f.id === "hf") { const old = ccfg().horas || {}, d = Object.assign({}, ccfg(), { id: "cfg", horas: { url: $("#hu").value.trim(), key: $("#hk").value.trim(), fn: $("#hn").value.trim() || "inov_horas", codigo: $("#hc").value.trim() || old.codigo || "" } }); await guarda(async () => { await gravar("st_coord", d); st.coord.cfg = d; render(); }); }
 });
 document.addEventListener("click", async e => {
@@ -306,10 +287,12 @@ document.addEventListener("click", async e => {
   else if (a === "sem") { const d = Number(b.dataset.d); st.sem = d ? addD(st.sem, d) : SEM_ATUAL; if (st.sem > SEM_ATUAL) st.sem = SEM_ATUAL; abrir(st.view); }
   else if (a === "mes") { st.mes = b.dataset.m; render(); }
   else if (a === "recarregar") carregarExt(st.view, st.sem, true);
+  else if (a === "tab") { st.tab = b.dataset.t; st.edAta = null; render(); }
+  else if (a === "todos") st.cfgs.forEach(c => carregarExt(c.id, st.sem, true));
   else if (a === "google") { try { await gLogin(); carregarExt(st.view, st.sem, true); } catch (x) { toast(x.message, true); } }
   else if (a === "resumo") { const t = resumo(); try { await navigator.clipboard.writeText(t); toast("Resumo copiado."); } catch (x) { prompt("Copia o resumo:", t); } }
   else if (a === "ata-nova") { st.edAta = ""; render(); }
-  else if (a === "ata-edit") { st.edAta = b.dataset.id; render(); }
+  else if (a === "ata-edit") { st.edAta = b.dataset.id; st.tab = "atas"; render(); }
   else if (a === "ata-x") { st.edAta = null; render(); }
   else if (a === "ac-add") ataNovaLinha(cfgDe(st.view));
   else if (a === "ac-del") b.closest(".acao").remove();
