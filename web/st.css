@@ -18,6 +18,7 @@ button.danger{color:var(--bad);border-color:var(--bad)}button:disabled{opacity:.
 .note{color:var(--muted);font-size:.86rem;font-weight:400}
 .pill{display:inline-block;padding:2px 10px;border-radius:99px;font-size:.78rem;font-weight:700;background:var(--brand-soft);color:var(--brand)}
 .pill.ok{background:var(--ok-soft);color:var(--ok)}.pill.warn{background:var(--warn-soft);color:var(--warn)}.pill.bad{background:var(--bad-soft);color:var(--bad)}.pill.mut{background:var(--surface-2);color:var(--muted)}
+.adm{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;padding:10px 16px;background:var(--warn-soft);color:var(--fg);border-bottom:1px solid var(--line)}.adm b{color:var(--warn)}.adm select{width:auto;min-height:36px;padding:4px 8px}.adm button{min-height:36px;padding:4px 12px}
 .tabs{display:flex;gap:6px;flex-wrap:wrap;margin:12px 0}
 .tabs button{border-radius:99px}.tabs button[aria-current=page],.chips button[aria-current=page]{background:var(--brand);color:var(--on-brand);border-color:var(--brand)}
 .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:12px}.row.end{justify-content:flex-end}

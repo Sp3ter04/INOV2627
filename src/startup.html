@@ -40,7 +40,8 @@ Object.assign(W, { coord: false, sid, cfg: () => st.cfg, me: () => euNome() || m
 async function carregar() {
   st.load = true; render();
   const c = await lerDocs(["st_cfg"]);
-  st.cfg = c.length ? c[0].data : null;
+  st.todas = c.map(x => x.data).sort((a, b) => String(a.marca).localeCompare(String(b.marca)));
+  st.cfg = (c.find(x => (x.data.equipa || []).some(m => lc(m.email) === me())) || (adm() ? null : c[0]) || {}).data || null;   // coordenador vê todas: escolhe a do membro
   if (st.cfg) {
     const [a, v] = await Promise.all([lerDocs(["st_pds", "st_pdsm", "st_prop", "st_horas", "st_atas", "st_kpi", "st_def", "st_orc", "st_com", "st_eval"], "&data->>startupId=eq." + encodeURIComponent(sid())), lerDocs(["st_aval"])]);
     const por = c => a.filter(x => x.col === c).map(x => x.data);
@@ -48,7 +49,7 @@ async function carregar() {
     st.pds = por("st_pds"); st.pdsm = por("st_pdsm"); st.prop = por("st_prop"); st.horas = por("st_horas");
     st.atas = a.filter(x => x.col === "st_atas").map(x => x.data).sort((x, y) => String(y.data).localeCompare(String(x.data)));
     st.kpi = a.filter(x => x.col === "st_kpi").map(x => x.data);
-    st.aval = v.map(x => x.data);
+    st.aval = v.map(x => x.data).filter(x => lc(x.email) === me());
   }
   st.load = false; render();
 }
@@ -68,10 +69,16 @@ function trocarHtml() {
   <label for="n2">Repetir</label><input id="n2" type="password" minlength="8" autocomplete="new-password" required>
   ${st.msg ? `<p class="note" style="color:var(--bad)">${esc(st.msg)}</p>` : ""}<div class="row"><button class="pri" style="flex:1">Guardar</button></div></form></div></div>`;
 }
+const adm = () => !!(S0.ses && S0.ses.admin);
+function admBar() {      // coordenador a ver a área como um membro (simulação: nada é gravado)
+  const op = (st.todas || []).flatMap(c => (c.equipa || []).map(m => `<option value="${esc(m.email)}" ${lc(m.email) === me() ? "selected" : ""}>${esc(m.nome)} · ${esc(c.marca)}</option>`)).join("");
+  return `<div class="adm" role="region" aria-label="Modo admin"><b>Modo admin</b><span>A ver como</span><select id="admsel" aria-label="Membro">${op}</select>
+   <span class="note">Simulação: nada é gravado, as ações ficam só neste ecrã.</span><span style="flex:1"></span><button type="button" data-a="admexit">Sair do modo admin</button></div>`;
+}
 function topo() {
   const c = st.cfg;
-  return `<header class="bar"><div class="sp"><b>${esc(c ? nomeStartup() : "Inovação 26/27")}</b><small>${esc(euNome() || me())}</small></div>
-   <a href="/membro">Ideias</a><button type="button" data-a="out">Sair</button></header>`;
+  return (adm() ? admBar() : "") + `<header class="bar"><div class="sp"><b>${esc(c ? nomeStartup() : "Inovação 26/27")}</b><small>${esc(euNome() || me())}</small></div>
+   ${c ? "" : `<a href="/membro">Ideias</a>`}${adm() ? "" : `<button type="button" data-a="out">Sair</button>`}</header>`;
 }
 function tabs() {
   const T = [["eu", "Eu"], ["semana", "Semana"], ...TABS_W.slice(0, 1), ["atas", "Atas"], ...TABS_W.slice(1), ["aval", "Avaliação de pares"]];
@@ -235,7 +242,7 @@ function render() {
 }
 
 /* ---------- ações ---------- */
-async function guarda(fn, ok) { try { await fn(); toast(ok || "Guardado."); } catch (x) { toast("Não foi possível guardar: " + x.message, true); } }
+async function guarda(fn, ok) { try { await fn(); toast((ok || "Guardado.") + (S0.sim ? " (simulação: nada foi gravado)" : "")); } catch (x) { toast("Não foi possível guardar: " + x.message, true); } }
 
 document.addEventListener("submit", async e => {
   e.preventDefault(); const f = e.target;
@@ -309,7 +316,22 @@ document.addEventListener("change", async e => {
   await guarda(async () => { await gravar("st_atas", d); Object.assign(ata, d); render(); }, "Ação marcada como feita.");
 });
 
+document.addEventListener("change", e => { if (e.target.id === "admsel") location.search = "?ver=" + encodeURIComponent(e.target.value); });
+document.addEventListener("click", e => { const b = e.target.closest("[data-a=admexit]"); if (!b) return; try { sessionStorage.removeItem("inov-membro-admin"); } catch (x) { } location.href = "/membro?admin"; });
+
 (async () => {
+  const ver = lc(new URLSearchParams(location.search).get("ver") || "");
+  if (ver) {         // modo admin: /startup?ver=email, com o código de coordenador guardado neste browser
+    S0.code = lsGet("inov-coord-code");
+    const ok = S0.code ? await rest("rpc/inov_coord", { method: "POST", body: "{}" }).catch(() => false) : false;
+    if (ok === true) {
+      const mm = ((await rest("membros?select=nome,email&email=eq." + encodeURIComponent(ver)).catch(() => [])) || []).find(x => lc(x.email) === ver) || {};
+      S0.ses = { admin: true, access_token: K, refresh_token: "", exp: Date.now() + 1e12, user: { email: ver, user_metadata: { nome: mm.nome || ver } } };
+      S0.sim = true; try { sessionStorage.setItem("inov-membro-admin", JSON.stringify({ e: ver })); } catch (x) { }
+      await carregar(); return;
+    }
+    S0.code = "";
+  }
   let s = null; try { s = JSON.parse(lsGet("inov-membro") || "null"); } catch (x) { }
   if (s && s.r) { try { setSes(await auth("token?grant_type=refresh_token", { refresh_token: s.r })); await carregar(); return; } catch (x) { lsSet("inov-membro", ""); } }
   st.load = false; render();
