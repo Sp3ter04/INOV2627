@@ -19,5 +19,5 @@ print("public/app.html", len(head) + len(app))
 # Acompanhamento das startups (/startup para as equipas, /coordenador/startups para o coordenador)
 for n in ("startup.html","startups.html"):
     (root/"public"/n).write_text((root/"src"/n).read_text(encoding="utf-8"),encoding="utf-8")
-for n in ("st-core.js","st.css"):
+for n in ("st-core.js","st-tabs.js","st.css"):
     (root/"public"/n).write_text((root/"web"/n).read_text(encoding="utf-8"),encoding="utf-8")

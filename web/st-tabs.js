@@ -1,0 +1,260 @@
+/* INOV2627 · separadores partilhados do acompanhamento das startups (/startup e /coordenador/startups).
+   Cada página define o objeto global `st` (com as listas def, orc, com, ev, kpi) e preenche `W`. Tudo guarda sozinho (sem botão),
+   com um único pedido ao Supabase por alteração (e só depois de parares de escrever). Sem servidor, sem tempo real. */
+"use strict";
+const W = { coord: false, sid: () => "", cfg: () => ({}), me: () => "", re() { }, ext: () => ({}), loadExt() { }, gOk: () => false };
+
+/* ---------- calendário do programa (igual ao da app principal) ---------- */
+const EV = [
+  { id: "sd", nome: "Selection Day", data: "2026-11-27" },
+  { id: "cp1", nome: "Checkpoint I", data: "2027-01-06", cp: 1 },
+  { id: "mvp", nome: "MVP Day", data: "2027-02-25" },
+  { id: "cp2", nome: "Checkpoint II", data: "2027-03-19", cp: 2 },
+  { id: "launch", nome: "Launch Day", data: "2027-04-29" },
+  { id: "cp3", nome: "Checkpoint III", data: "2027-05-11", cp: 3 },
+  { id: "ud", nome: "Unicorn Day", data: "2027-05-26" }];
+const PROTO = ["Só ideia", "Protótipo inicial (mockups)", "MVP funcional", "Protótipo real em teste", "Usado por clientes", "Uso em grande escala"];
+const CRIT_EV = [["problema", "Problema"], ["validacao", "Validação"], ["solucao", "Solução"], ["escalabilidade", "Escalabilidade"], ["viabilidade", "Viabilidade"], ["negocio", "Business model"]];
+const DEC = { continuar: ["Continuar", "ok"], pivotar: ["Pivotar", "warn"], terminar: ["Terminar", "bad"] };
+const nextCp = () => EV.find(e => e.cp && e.data >= HOJE) || EV.filter(e => e.cp).slice(-1)[0];
+const diasAte = d => Math.round((dOf(d) - dOf(HOJE)) / 864e5);
+const eur = n => new Intl.NumberFormat("pt-PT", { style: "currency", currency: "EUR", maximumFractionDigits: 0 }).format(Number(n) || 0);
+const num = v => { const t = String(v == null ? "" : v).trim().replace(/\s/g, "").replace(",", "."); return t === "" || isNaN(Number(t)) ? null : Number(t); };
+const clone = o => JSON.parse(JSON.stringify(o));
+
+/* ---------- dados da startup aberta ---------- */
+const LISTA = { st_kpi: "kpi", st_def: "def", st_orc: "orc", st_com: "com", st_eval: "ev" };
+const L = col => st[LISTA[col]].filter(x => x.startupId === W.sid());
+const setL = (col, d) => { const k = LISTA[col]; st[k] = st[k].filter(x => x.id !== d.id).concat(d); };
+const delL = (col, id) => { const k = LISTA[col]; st[k] = st[k].filter(x => x.id !== id); };
+const defDe = id => st.def.find(x => x.startupId === id) || null;
+const kpisDe = id => (defDe(id) || {}).kpis || [];
+const defDoc = () => { const d = defDe(W.sid()); return d ? clone(d) : { id: W.sid(), startupId: W.sid(), kpis: [], funcoes: {}, github: {}, links: [], mvp: [], proto: 0, protoLog: [], site: "", deck: "", deckData: "" }; };
+const TMR = {};
+function salvar(col, d, ms) {
+  d.em = new Date().toISOString(); d.autor = W.me(); setL(col, d);
+  clearTimeout(TMR[col + d.id]);
+  TMR[col + d.id] = setTimeout(async () => { try { await gravar(col, d); toast("Guardado."); } catch (x) { toast("Não foi possível guardar: " + x.message, true); } }, ms == null ? 600 : ms);
+}
+const saveDef = d => salvar("st_def", d);
+const nomes = () => (W.cfg().equipa || []).map(m => m.nome);
+const inp = (attrs, v, cls) => `<input class="c ${cls || ""}" ${attrs} value="${esc(v == null ? "" : v)}">`;
+const sel = (attrs, opts, cur, cls) => `<select class="c ${cls || ""}" ${attrs}>${opts.map(o => { const [v, l] = Array.isArray(o) ? o : [o, o]; return `<option value="${esc(v)}" ${String(v) === String(cur == null ? "" : cur) ? "selected" : ""}>${esc(l)}</option>`; }).join("")}</select>`;
+const tile = (big, l, sub) => `<div class="tl"><div class="tv">${big}</div><div class="tn">${esc(l)}</div>${sub ? `<div class="note">${sub}</div>` : ""}</div>`;
+
+/* ---------- GitHub (partilhado: o token só existe no browser do coordenador) ---------- */
+const GH_KEY = "inov-gh-token";
+const repoDe = s => { s = String(s || "").trim().replace(/\.git$/, ""); const m = s.match(/github\.com\/([^/\s]+\/[^/\s#?]+)/); return m ? m[1] : (/^[\w.-]+\/[\w.-]+$/.test(s) ? s : ""); };
+async function gh(path) {
+  const t = lsGet(GH_KEY), r = await fetch("https://api.github.com" + path, { headers: Object.assign({ Accept: "application/vnd.github+json" }, t ? { Authorization: "Bearer " + t } : {}) });
+  if (r.status === 404 || r.status === 403) throw new Error(W.coord ? (t ? "Sem acesso ao repositório (confirma o token e se foste adicionado como colaborador)." : "Repositório privado: põe o teu token GitHub em Definições.") : "Repositório privado: a atividade só aparece ao coordenador.");
+  if (r.status === 401) throw new Error("Token GitHub inválido ou expirado.");
+  if (!r.ok) throw new Error("GitHub respondeu " + r.status);
+  return r.json();
+}
+async function ghPeriodo(repo, de, ate) {
+  const na = x => x && new Date(x) >= de && new Date(x) < ate;
+  const [pulls, commits] = await Promise.all([gh(`/repos/${repo}/pulls?state=all&sort=updated&direction=desc&per_page=50`), gh(`/repos/${repo}/commits?since=${de.toISOString()}&until=${ate.toISOString()}&per_page=100`)]);
+  const prs = pulls.filter(p => na(p.created_at) || na(p.merged_at) || na(p.closed_at) || na(p.updated_at))
+    .map(p => ({ n: p.number, t: p.title, u: p.html_url, by: p.user ? p.user.login : "", estado: p.merged_at ? "merged" : p.draft ? "draft" : p.state, criado: na(p.created_at), merged: na(p.merged_at) }));
+  const porAutor = {}; commits.forEach(c => { const a = c.author ? c.author.login : (c.commit.author || {}).name || "?"; porAutor[a] = (porAutor[a] || 0) + 1; });
+  const ult = commits[0] && commits[0].commit && commits[0].commit.author ? commits[0].commit.author.date : "";
+  return { prs, commits: commits.length, porAutor, ultimo: ult };
+}
+const ghSemana = (repo, s) => ghPeriodo(repo, new Date(s + "T00:00:00"), new Date(addD(s, 7) + "T00:00:00"));
+/* Bloco "GitHub" com resumo curto. */
+function ghHtml(e, repo) {
+  if (!repo) return `<div class="empty">Ainda não há repositório.${W.coord ? " Junta-o em Definições." : " O coordenador junta-o."}</div>`;
+  const x = e && e.g;
+  if (!x) return `<p class="note">Carrega no botão para ver PRs e commits.</p>`;
+  if (x.carregar) return `<p class="note">A carregar…</p>`;
+  if (x.erro) return `<p class="note" style="color:var(--bad)">${esc(x.erro)}</p>`;
+  const g = x.v, merged = g.prs.filter(p => p.estado === "merged").length;
+  return `<p><span class="big">${g.prs.length}</span> PRs <span class="note">(${merged} com merge)</span> · <span class="big">${g.commits}</span> commits${g.ultimo ? ` <span class="note">· último ${fDH(g.ultimo)}</span>` : ""}</p>
+   ${g.prs.length ? `<ul class="acl">${g.prs.slice(0, 8).map(p => `<li><a href="${esc(p.u)}" target="_blank" rel="noopener">#${p.n} ${esc(p.t)}</a> <span class="pill ${p.estado === "merged" ? "ok" : p.estado === "open" ? "" : "mut"}">${esc(p.estado)}</span> <span class="note">${esc(p.by)}</span></li>`).join("")}</ul>${g.prs.length > 8 ? `<p class="note">+${g.prs.length - 8} PRs</p>` : ""}` : `<p class="note">Sem PRs neste período.</p>`}
+   ${Object.keys(g.porAutor).length ? `<p class="note">Commits: ${Object.entries(g.porAutor).map(([a, n]) => esc(a) + " " + n).join(" · ")}</p>` : ""}`;
+}
+
+/* ====================== KPIs (folha de cálculo) ====================== */
+const kAtual = k => { const ds = L("st_kpi").slice().sort((a, b) => String(b.semana).localeCompare(String(a.semana))); for (const d of ds) { const v = num((d.valores || {})[k.id]); if (v !== null) return v; } return null; };
+function kCalc(k) {
+  const u = kAtual(k), cp = nextCp(), m = num(k["cp" + cp.cp]) !== null ? num(k["cp" + cp.cp]) : num(k.meta);
+  const p = m && u !== null ? Math.max(0, Math.min(100, Math.round(u / m * 100))) : null;
+  return `<b>${u === null ? "·" : esc(u)}</b>${p === null ? "" : ` <span class="pg"><i style="width:${p}%"></i></span> ${p}%`}`;
+}
+function pKpis() {
+  const D = defDoc(), kp = D.kpis || [], off = W.kOff || 0, sems = [], cp = nextCp();
+  for (let i = 7; i >= 0; i--) sems.push(addD(SEM_ATUAL, -7 * (i + off)));
+  const docs = L("st_kpi"), val = (s, k) => { const d = docs.find(x => x.semana === s); const v = d && d.valores ? d.valores[k] : ""; return v == null ? "" : v; };
+  return `<div class="card"><h2>KPIs</h2><p class="note">Folha de cálculo: escreve nos quadrados e guarda sozinho. Próximo checkpoint: <b>${esc(cp.nome)} · ${fD(cp.data)}</b>. A barra compara o valor atual com a meta desse checkpoint (ou com a meta final, se não houver).</p>
+  <div class="row" style="margin:6px 0"><button type="button" data-wc="kold">‹ Semanas anteriores</button>${off ? `<button type="button" data-wc="know">Voltar ao atual</button>` : ""}<span class="sp"></span><button type="button" class="pri" data-wc="kadd">+ KPI</button></div>
+  ${kp.length ? `<div class="tw"><table class="sheet"><thead><tr><th class="s1">KPI</th><th>Meta final</th><th>CP I</th><th>CP II</th><th>CP III</th>${sems.map(s => `<th class="${s === SEM_ATUAL ? "cur" : ""}">${esc(fD(s))}</th>`).join("")}<th>Atual</th><th></th></tr></thead><tbody>
+   ${kp.map(k => `<tr data-k="${esc(k.id)}"><th class="s1">${inp('data-w="kdef" data-f="nome" placeholder="Nome do KPI"', k.nome, "nm")}</th>${["meta", "cp1", "cp2", "cp3"].map(f => `<td>${inp(`data-w="kdef" data-f="${f}" inputmode="decimal" aria-label="${f}"`, k[f], "n")}</td>`).join("")}${sems.map(s => `<td>${inp(`data-w="kval" data-s="${s}" inputmode="decimal" aria-label="${esc(fD(s))}"`, val(s, k.id), "n")}</td>`).join("")}<td class="kc">${kCalc(k)}</td><td><button type="button" class="lnk" data-wc="kdel" aria-label="Apagar KPI">✕</button></td></tr>`).join("")}</tbody></table></div>` : `<div class="empty">Ainda não há KPIs. Carrega em «+ KPI» (ex.: Entrevistas de validação, Utilizadores, Pilotos).</div>`}</div>`;
+}
+
+/* ====================== Comercial (semanal, antes da reunião) ====================== */
+const COM = [["abordagens", "Abordagens"], ["reunioes", "Reuniões"], ["leads", "Leads"], ["respostas", "Responderam"], ["vendas", "Vendas"], ["valor", "Valor vendas (€)"]];
+const pct = (a, b) => b ? Math.round(a / b * 100) + "%" : "·";
+function comTot() {
+  const T = {}; COM.forEach(([k]) => T[k] = 0); L("st_com").forEach(d => COM.forEach(([k]) => T[k] += num(d[k]) || 0));
+  return `<div id="comtot" class="tiles">${tile(T.abordagens, "Abordagens")}${tile(T.respostas, "Responderam", pct(T.respostas, T.abordagens) + " das abordagens")}${tile(T.reunioes, "Reuniões", pct(T.reunioes, T.abordagens) + " das abordagens")}${tile(T.leads, "Leads", pct(T.leads, T.reunioes) + " das reuniões")}${tile(T.vendas, "Vendas", pct(T.vendas, T.leads) + " das leads")}${tile(eur(T.valor), "Valor vendido")}</div>`;
+}
+function pCom() {
+  const docs = L("st_com"), sems = []; for (let i = 0; i < 12; i++) sems.push(addD(SEM_ATUAL, -7 * i));
+  const por = s => docs.find(x => x.semana === s) || {}, vazio = s => !COM.some(([k]) => por(s)[k] !== undefined && por(s)[k] !== "" && por(s)[k] !== null);
+  return `<div class="card"><h2>Comercial</h2><p class="note">Preenchem antes da reunião semanal, uma linha por semana. Os totais e as taxas atualizam sozinhos.</p>
+  ${vazio(SEM_ATUAL) ? `<p><span class="pill warn">A semana atual ainda está por preencher</span></p>` : ""}${comTot()}
+  <div class="tw"><table class="sheet"><thead><tr><th class="s1">Semana</th>${COM.map(([, l]) => `<th>${l}</th>`).join("")}<th>Notas</th></tr></thead><tbody>
+  ${sems.map(s => { const d = por(s); return `<tr data-s="${s}" class="${s === SEM_ATUAL ? "cur" : ""}"><th class="s1">${esc(semLbl(s))}${s === SEM_ATUAL ? ` <span class="pill">esta</span>` : ""}</th>${COM.map(([k]) => `<td>${inp(`data-w="com" data-f="${k}" inputmode="decimal" aria-label="${k}"`, d[k], "n")}</td>`).join("")}<td>${inp('data-w="com" data-f="notas" aria-label="Notas"', d.notas, "wd")}</td></tr>`; }).join("")}</tbody></table></div></div>`;
+}
+
+/* ====================== Orçamento ====================== */
+const TOM = ["", "Startup (conta)", "JUNITEC"];
+const ORC = {
+  parcela: { t: "Parcelas da JUNITEC", ph: "Ex.: Parcela 1 (Checkpoint I)", est: ["prevista", "desbloqueada", "recebida"], novo: { estado: "prevista" } },
+  despesa: { t: "Despesas", ph: "O que se pagou", novo: { reemb: true } },
+  premio: { t: "Prémios e grants", ph: "Prémio ou grant", est: ["candidatura", "ganho", "recebido"], novo: { estado: "candidatura" } },
+  cliente: { t: "Clientes (receitas)", ph: "Cliente", est: ["proposta", "faturado", "pago"], novo: { estado: "proposta" } },
+  invest: { t: "Investimento externo", ph: "Investidor", est: ["em conversa", "prometido", "recebido"], novo: { estado: "em conversa" } }
+};
+function orcCalc() {
+  const O = L("st_orc"), T = { parc: 0, parcRec: 0, parcDes: 0, desp: 0, naoReemb: 0, porReemb: 0, jaReemb: 0, premios: 0, premRec: 0, cli: 0, cliPago: 0, inv: 0, invRec: 0, saidas: 0, entradas: 0 }, dev = {};
+  O.forEach(o => { const v = num(o.valor) || 0;
+    if (o.tipo === "parcela") { T.parc += v; if (o.estado === "recebida") T.parcRec += v; if (o.estado === "desbloqueada") T.parcDes += v; }
+    else if (o.tipo === "despesa") { T.desp += v; if (!o.reemb) T.naoReemb += v; else if (o.feito) T.jaReemb += v; else { T.porReemb += v; const a = o.a || o.pagoPor || "sem nome"; dev[a] = (dev[a] || 0) + v; }
+      if (!o.pagoPor || /^Startup/.test(o.pagoPor) || (o.reemb && o.feito)) T.saidas += v; }
+    else if (o.tipo === "premio") { if (o.estado !== "candidatura") T.premios += v; if (o.estado === "recebido") T.premRec += v; }
+    else if (o.tipo === "cliente") { if (o.estado !== "proposta") T.cli += v; if (o.estado === "pago") T.cliPago += v; }
+    else if (o.tipo === "invest") { if (o.estado !== "em conversa") T.inv += v; if (o.estado === "recebido") T.invRec += v; } });
+  T.entradas = T.parcRec + T.premRec + T.cliPago + T.invRec; T.dev = dev; return T;
+}
+function orcTiles() {
+  const T = orcCalc(), dv = Object.entries(T.dev);
+  return `<div id="orctiles" class="tiles">${tile(eur(T.parcRec), "Recebido da JUNITEC", `de ${eur(T.parc)} previstos${T.parcDes ? ` · ${eur(T.parcDes)} desbloqueados` : ""}`)}${tile(eur(T.desp), "Despesas", `${eur(T.naoReemb)} não reembolsáveis`)}${tile(eur(T.porReemb), "Por reembolsar", dv.length ? dv.map(([a, v]) => esc(a) + " " + eur(v)).join(" · ") : "nada em falta")}${tile(eur(T.jaReemb), "Já reembolsado")}${tile(eur(T.premios), "Prémios e grants", `${eur(T.premRec)} já recebidos`)}${tile(eur(T.cli), "Clientes", `${eur(T.cliPago)} já pagos`)}${tile(eur(T.inv), "Investimento externo", `${eur(T.invRec)} já recebido`)}${tile(eur(T.entradas - T.saidas), "Saldo de caixa (estimado)", "recebido − pago pela startup e reembolsos feitos")}</div>`;
+}
+function orcLinha(o) {
+  const c = ORC[o.tipo], pes = [...TOM, ...nomes()];
+  const base = `<td>${inp('data-w="oc" data-f="data" type="date"', o.data)}</td><td>${inp(`data-w="oc" data-f="desc" placeholder="${esc(c.ph)}"`, o.desc, "wd")}</td><td>${inp('data-w="oc" data-f="valor" inputmode="decimal" aria-label="Valor em euros"', o.valor, "n")}</td>`;
+  const extra = o.tipo === "despesa"
+    ? `<td>${sel('data-w="oc" data-f="pagoPor" aria-label="Pago por"', pes, o.pagoPor)}</td><td class="ctr"><input type="checkbox" data-w="oc" data-f="reemb" ${o.reemb ? "checked" : ""} aria-label="Reembolsável"></td><td class="ctr"><input type="checkbox" data-w="oc" data-f="feito" ${o.feito ? "checked" : ""} aria-label="Já reembolsada"></td><td>${sel('data-w="oc" data-f="a" aria-label="Reembolsar a"', pes, o.a)}</td>`
+    : `<td>${sel('data-w="oc" data-f="estado" aria-label="Estado"', c.est, o.estado)}</td>`;
+  return `<tr data-id="${esc(o.id)}">${base}${extra}<td><button type="button" class="lnk" data-wc="odel" aria-label="Apagar linha">✕</button></td></tr>`;
+}
+function pOrc() {
+  const O = L("st_orc");
+  return `<div class="card"><h2>Orçamento</h2><p class="note">Investimento da JUNITEC por parcelas, despesas (reembolsadas ou não, e a quem), prémios, clientes e investimento externo. Guarda sozinho.</p>${orcTiles()}</div>` +
+    Object.entries(ORC).map(([tp, c]) => { const rows = O.filter(o => o.tipo === tp).sort((a, b) => String(a.data).localeCompare(String(b.data)));
+      return `<div class="card"><div class="row" style="margin:0 0 6px"><h2 style="margin:0">${c.t}</h2><span class="sp"></span><button type="button" data-wc="oadd" data-t="${tp}">+ Linha</button></div>
+      ${rows.length ? `<div class="tw"><table class="sheet"><thead><tr><th>Data</th><th>${tp === "despesa" ? "Descrição" : "Descrição / origem"}</th><th>€</th>${tp === "despesa" ? "<th>Pago por</th><th>Reembolsável</th><th>Já reembolsada</th><th>Reembolsar a</th>" : "<th>Estado</th>"}<th></th></tr></thead><tbody>${rows.map(orcLinha).join("")}</tbody></table></div>` : `<p class="note">Sem linhas.</p>`}</div>`; }).join("");
+}
+
+/* ====================== Checkpoints e eventos ====================== */
+function evBloco(e) {
+  const ev = L("st_eval").find(x => x.evento === e.id), d = diasAte(e.data), passou = d < 0;
+  const kp = kpisDe(W.sid());
+  const crit = ev && ev.criterios ? CRIT_EV.filter(([k]) => ev.criterios[k]) : [];
+  const pitch = ev && ev.pitch ? Object.entries(ev.pitch) : [];
+  const pill = passou ? `<span class="pill mut">há ${-d} dias</span>` : d === 0 ? `<span class="pill ok">hoje</span>` : `<span class="pill ${d <= 14 ? "warn" : ""}">daqui a ${d} dias</span>`;
+  const cpTab = e.cp && kp.length ? `<h3>KPIs: meta e valor atual</h3><div class="tw"><table><thead><tr><th>KPI</th><th>Meta</th><th>Atual</th><th></th></tr></thead><tbody>${kp.map(k => { const m = num(k["cp" + e.cp]), u = kAtual(k), p = m && u !== null ? Math.round(u / m * 100) : null; return `<tr><th>${esc(k.nome)}</th><td>${m === null ? "·" : esc(m)}</td><td>${u === null ? "·" : esc(u)}</td><td>${p === null ? "" : `<span class="pill ${p >= 100 ? "ok" : p >= 60 ? "warn" : "bad"}">${p}%</span>`}</td></tr>`; }).join("")}</tbody></table></div>` : "";
+  const coordF = W.coord ? `<h3>Decisão do coordenador <span class="note">(visível à equipa)</span></h3>
+    <div class="row2"><div><label>Decisão</label>${sel(`data-w="ev" data-e="${e.id}" data-f="decisao"`, [["", "—"], ...Object.entries(DEC).map(([k, v]) => [k, v[0]])], ev && ev.decisao)}</div><div><label>Budget desbloqueado (€)</label>${inp(`data-w="ev" data-e="${e.id}" data-f="budget" inputmode="decimal"`, ev && ev.budget)}</div></div>
+    <label>Resultado ou prémio</label>${inp(`data-w="ev" data-e="${e.id}" data-f="resultado"`, ev && ev.resultado)}
+    <label>Feedback para a equipa</label><textarea data-w="ev" data-e="${e.id}" data-f="feedback" placeholder="O que correu bem, o que melhorar, o que esperar até ao próximo checkpoint">${esc((ev && ev.feedback) || "")}</textarea>`
+    : (ev && (ev.decisao || ev.budget || ev.resultado || ev.feedback) ? `<h3>Decisão</h3><p>${ev.decisao ? `<span class="pill ${DEC[ev.decisao][1]}">${DEC[ev.decisao][0]}</span> ` : ""}${ev.budget ? `Budget desbloqueado: <b>${eur(ev.budget)}</b> ` : ""}${ev.resultado ? `· ${esc(ev.resultado)}` : ""}</p>${ev.feedback ? `<p>${brl(ev.feedback)}</p>` : ""}` : "");
+  return `<div class="card ev"><div class="row" style="margin:0 0 6px"><h2 style="margin:0">${esc(e.nome)}</h2><span class="note">${fD(e.data)}</span>${pill}${ev && ev.media != null ? `<span class="sp"></span><span class="big">${String(ev.media).replace(".", ",")}</span><span class="note">/5 · ${ev.n} avaliações</span>` : ""}</div>
+   ${ev && crit.length ? `<h3>Pontuação por critério</h3>${crit.map(([k, l]) => { const c = ev.criterios[k]; return `<div class="hb"><span>${l}</span><span class="t"><i class="${c.media >= 3.5 ? "ok" : c.media >= 2.5 ? "warn" : "bad"}" style="width:${Math.round(c.media / 5 * 100)}%"></i></span><b>${String(c.media).replace(".", ",")}</b></div>`; }).join("")}` : ""}
+   ${pitch.length ? `<h3>Pitch por pessoa <span class="note">(média do júri)</span></h3><p>${pitch.map(([n, v]) => esc(n) + " <b>" + String(v).replace(".", ",") + "</b>").join(" · ")}</p>` : ""}
+   ${ev && (ev.comentarios || []).length ? `<h3>Feedback do júri <span class="note">(anónimo)</span></h3><ul class="fb">${ev.comentarios.map(c => `<li>${brl(c)}</li>`).join("")}</ul>` : ""}
+   ${!ev && !W.coord ? `<p class="note">${passou ? "Ainda sem avaliação registada." : "A avaliação aparece aqui depois do evento."}</p>` : ""}${cpTab}${coordF}</div>`;
+}
+const pEventos = () => `<div class="card"><h2>Checkpoints e eventos</h2><p class="note">Pontuações e feedback de cada checkpoint e evento. Só a vossa equipa e o coordenador veem isto.</p></div>` + [...EV].reverse().filter(e => diasAte(e.data) < 0).concat(EV.filter(e => diasAte(e.data) >= 0)).map(evBloco).join("");
+
+/* ====================== MVP ====================== */
+function pMvp() {
+  const D = defDoc(), lvl = D.proto || 0, mvp = EV.find(e => e.id === "mvp"), repo = repoDe(W.cfg().repo), e = W.ext(), ml = D.mvp || [];
+  return `<div class="card"><h2>Evolução do protótipo</h2><p class="note">Carrega na fase em que a startup está. MVP Day: <b>${fD(mvp.data)}</b> (${diasAte(mvp.data) < 0 ? "já passou" : "daqui a " + diasAte(mvp.data) + " dias"}).</p>
+   <div class="steps">${PROTO.map((p, i) => `<button type="button" class="${i < lvl ? "done" : i === lvl ? "cur" : ""}" data-wc="proto" data-v="${i}">${i + 1}. ${esc(p)}</button>`).join("")}</div>
+   ${(D.protoLog || []).length ? `<p class="note">${D.protoLog.slice(-3).reverse().map(l => fD(l.d) + ": " + esc(PROTO[l.nivel])).join(" · ")}</p>` : ""}</div>
+  <div class="card"><div class="row" style="margin:0 0 6px"><h2 style="margin:0">GitHub</h2>${repo ? `<a href="https://github.com/${esc(repo)}" target="_blank" rel="noopener">${esc(repo)}</a>` : ""}<span class="sp"></span>${repo ? `<button type="button" class="pri" data-wc="ext">Ver o que mudou</button>` : ""}</div>
+   ${semNav(st.sem)}<div style="margin-top:8px">${ghHtml(e, repo)}</div></div>
+  <div class="card"><h2>Lista do MVP</h2><p class="note">O que falta para o MVP estar pronto. Marca o que já está feito.</p>
+   ${ml.length ? `<ul class="acl">${ml.map(m => `<li data-m="${esc(m.id)}"><label class="ck"><input type="checkbox" data-w="mv" data-f="feito" ${m.feito ? "checked" : ""}></label> ${inp('data-w="mv" data-f="t" placeholder="Funcionalidade ou tarefa"', m.t, "wd")} <button type="button" class="lnk" data-wc="mdel" aria-label="Apagar">✕</button></li>`).join("")}</ul>` : `<p class="note">Sem itens.</p>`}
+   <div class="row"><button type="button" data-wc="madd">+ Item</button><span class="note">${ml.filter(m => m.feito).length}/${ml.length} feitos</span></div></div>`;
+}
+
+/* ====================== Organização interna (Drive e links) ====================== */
+function driveHtml(e, pasta) {
+  if (!pasta) return `<div class="empty">Ainda não há pasta da Drive.${W.coord ? " Junta o link em Definições." : " O coordenador junta-a."}</div>`;
+  if (!W.coord) return `<p class="note">O resumo das alterações na Drive aparece só ao coordenador.</p>`;
+  if (!W.gOk()) return `<button type="button" class="pri" data-a="google">Entrar com Google para ver alterações</button>`;
+  const x = e && e.d; if (!x) return `<p class="note">Carrega em «Ver o que mudou».</p>`;
+  if (x.carregar) return `<p class="note">A carregar…</p>`;
+  if (x.erro) return `<p class="note" style="color:var(--bad)">${esc(x.erro)}</p>`;
+  const Lx = x.v, novos = Lx.filter(f => f.novo).length;
+  return Lx.length ? `<p><span class="big">${Lx.length}</span> ficheiros alterados <span class="note">(${novos} novos)</span></p><ul class="acl">${Lx.slice(0, 8).map(f => `<li><a href="${esc(f.u)}" target="_blank" rel="noopener">${esc(f.nome)}</a> ${f.novo ? `<span class="pill ok">novo</span>` : ""} <span class="note">${esc(f.quem)} · ${fDH(f.em)}</span></li>`).join("")}</ul>${Lx.length > 8 ? `<details><summary class="note">+${Lx.length - 8} ficheiros</summary><ul class="acl">${Lx.slice(8, 60).map(f => `<li><a href="${esc(f.u)}" target="_blank" rel="noopener">${esc(f.nome)}</a> <span class="note">${esc(f.quem)} · ${fDH(f.em)}</span></li>`).join("")}</ul></details>` : ""}` : `<p class="note">Nada alterado neste período.</p>`;
+}
+function pOrg() {
+  const D = defDoc(), c = W.cfg(), links = D.links || [], pasta = c.drive;
+  return `<div class="card"><div class="row" style="margin:0 0 6px"><h2 style="margin:0">Drive</h2>${c.drive ? `<a href="${esc(c.drive)}" target="_blank" rel="noopener">Abrir pasta</a>` : ""}<span class="sp"></span>${W.coord && c.drive ? `<button type="button" class="pri" data-wc="ext">Ver o que mudou</button>` : ""}</div>
+   ${W.coord ? semNav(st.sem) : ""}<div style="margin-top:8px">${driveHtml(W.ext(), pasta)}</div></div>
+  <div class="card"><h2>Links úteis</h2><p class="note">Tudo o que a equipa precisa de encontrar depressa: Figma, Notion, contratos, calendário, contactos.</p>
+   ${links.length ? `<div class="tw"><table class="sheet"><thead><tr><th>Nome</th><th>Link</th><th></th></tr></thead><tbody>${links.map(l => `<tr data-l="${esc(l.id)}"><td>${inp('data-w="lk" data-f="nome" placeholder="Ex.: Figma"', l.nome)}</td><td>${inp('data-w="lk" data-f="url" placeholder="https://…"', l.url, "wd")}</td><td>${/^https?:\/\//.test(l.url || "") ? `<a href="${esc(l.url)}" target="_blank" rel="noopener">abrir</a>` : ""} <button type="button" class="lnk" data-wc="ldel" aria-label="Apagar">✕</button></td></tr>`).join("")}</tbody></table></div>` : `<p class="note">Sem links.</p>`}
+   <div class="row"><button type="button" data-wc="ladd">+ Link</button></div></div>`;
+}
+
+/* ====================== Equipa (definições da startup) ====================== */
+function pEquipa() {
+  const D = defDoc(), c = W.cfg(), eq = c.equipa || [], f = D.funcoes || {}, g = D.github || {};
+  const lk = u => /^https?:\/\//.test(u || "") ? ` <a href="${esc(u)}" target="_blank" rel="noopener">abrir</a>` : "";
+  return `<div class="card"><h2>Equipa e responsabilidades</h2><p class="note">Quem é o GP e no que cada pessoa está a trabalhar agora. A equipa e o coordenador podem editar.</p>
+   <div class="tw"><table class="sheet"><thead><tr><th>Membro</th><th>Papel</th><th>Está encarregue de (agora)</th><th>GitHub</th></tr></thead><tbody>
+   ${eq.map(m => `<tr data-e="${esc(m.email)}"><th>${esc(m.nome)}${m.gp ? ` <span class="pill">GP</span>` : ""}</th><td>${esc(m.papel || "")}</td><td>${inp('data-w="fn" data-f="f" placeholder="Ex.: protótipo da app, entrevistas, contactos com clientes"', f[m.email], "wd")}</td><td>${inp('data-w="fn" data-f="g" placeholder="utilizador"', g[m.email])}</td></tr>`).join("")}</tbody></table></div></div>
+  <div class="card"><h2>Site e pitch deck</h2>
+   <div class="row2"><div><label>Site</label>${inp('data-w="sd" data-f="site" placeholder="https://…"', D.site)}${lk(D.site)}</div>
+   <div><label>Pitch deck (link)</label>${inp('data-w="sd" data-f="deck" placeholder="https://…"', D.deck)}${lk(D.deck)}</div></div>
+   <div class="row2"><div><label>Pitch deck atualizado em</label>${inp('data-w="sd" data-f="deckData" type="date"', D.deckData)}</div><div></div></div></div>`;
+}
+
+/* ====================== painéis e eventos ====================== */
+const PAINEL = { eventos: pEventos, kpis: pKpis, comercial: pCom, orcamento: pOrc, mvp: pMvp, org: pOrg, equipa: pEquipa };
+const TABS_W = [["eventos", "Checkpoints e eventos"], ["kpis", "KPIs"], ["comercial", "Comercial"], ["orcamento", "Orçamento"], ["mvp", "MVP"], ["org", "Organização"], ["equipa", "Equipa"]];
+const eDoc = (e, old) => old || { id: W.sid() + "_" + e.id, startupId: W.sid(), evento: e.id, nome: e.nome, data: e.data };
+const rowDoc = (col, id) => { const d = L(col).find(x => x.id === id); return d ? clone(d) : null; };
+const H = {
+  kdef(t) { const tr = t.closest("tr"), D = defDoc(), k = D.kpis.find(x => x.id === tr.dataset.k); if (!k) return; k[t.dataset.f] = t.value.trim(); saveDef(D); tr.querySelector(".kc").innerHTML = kCalc(k); },
+  kval(t) {
+    const tr = t.closest("tr"), s = t.dataset.s, id = pdsId(W.sid(), s), d = rowDoc("st_kpi", id) || { id, startupId: W.sid(), semana: s, valores: {} };
+    const v = t.value.trim().replace(",", "."); d.valores = d.valores || {}; if (v === "") delete d.valores[tr.dataset.k]; else d.valores[tr.dataset.k] = isNaN(Number(v)) ? v : Number(v);
+    salvar("st_kpi", d); const k = kpisDe(W.sid()).find(x => x.id === tr.dataset.k); if (k) tr.querySelector(".kc").innerHTML = kCalc(k);
+  },
+  com(t) {
+    const tr = t.closest("tr"), s = tr.dataset.s, id = pdsId(W.sid(), s), d = rowDoc("st_com", id) || { id, startupId: W.sid(), semana: s };
+    d[t.dataset.f] = t.dataset.f === "notas" ? t.value.trim() : num(t.value); salvar("st_com", d); $("#comtot").outerHTML = comTot();
+  },
+  oc(t) {
+    const tr = t.closest("tr"), d = rowDoc("st_orc", tr.dataset.id); if (!d) return; const f = t.dataset.f;
+    d[f] = t.type === "checkbox" ? t.checked : f === "valor" ? num(t.value) : t.value;
+    if (f === "pagoPor" && !d.a && d.reemb && t.value && !/^(Startup|JUNITEC)/.test(t.value)) { d.a = t.value; const s2 = tr.querySelector('[data-f="a"]'); if (s2) s2.value = t.value; }
+    salvar("st_orc", d); $("#orctiles").outerHTML = orcTiles();
+  },
+  ev(t) { const e = EV.find(x => x.id === t.dataset.e), d = clone(eDoc(e, L("st_eval").find(x => x.evento === e.id))); d[t.dataset.f] = t.dataset.f === "budget" ? num(t.value) : t.value; salvar("st_eval", d); },
+  mv(t) { const li = t.closest("li"), D = defDoc(), m = (D.mvp || []).find(x => x.id === li.dataset.m); if (!m) return; m[t.dataset.f] = t.type === "checkbox" ? t.checked : t.value.trim(); saveDef(D); if (t.type === "checkbox") W.re(); },
+  lk(t) { const tr = t.closest("tr"), D = defDoc(), l = (D.links || []).find(x => x.id === tr.dataset.l); if (!l) return; l[t.dataset.f] = t.value.trim(); saveDef(D); },
+  fn(t) { const tr = t.closest("tr"), D = defDoc(), e = tr.dataset.e; D[t.dataset.f === "f" ? "funcoes" : "github"] = Object.assign({}, D[t.dataset.f === "f" ? "funcoes" : "github"] || {}, { [e]: t.value.trim() }); saveDef(D); },
+  sd(t) { const D = defDoc(); D[t.dataset.f] = t.value.trim(); if (t.dataset.f === "deck" && D.deck && !D.deckData) D.deckData = HOJE; saveDef(D); if (t.dataset.f === "deck") W.re(); }
+};
+const HC = {
+  kadd() { const D = defDoc(); D.kpis = (D.kpis || []).concat({ id: nid("k"), nome: "", meta: "", cp1: "", cp2: "", cp3: "" }); saveDef(D); W.re(); },
+  kdel(b) { if (b.dataset.ok !== "1") { b.dataset.ok = "1"; b.textContent = "Apagar?"; return; } const D = defDoc(), id = b.closest("tr").dataset.k; D.kpis = D.kpis.filter(x => x.id !== id); saveDef(D); W.re(); },
+  kold() { W.kOff = (W.kOff || 0) + 4; W.re(); }, know() { W.kOff = 0; W.re(); },
+  oadd(b) { const tp = b.dataset.t, d = Object.assign({ id: nid("o"), startupId: W.sid(), tipo: tp, data: HOJE, desc: "", valor: null }, clone(ORC[tp].novo)); salvar("st_orc", d, 0); W.re(); },
+  odel(b) { if (b.dataset.ok !== "1") { b.dataset.ok = "1"; b.textContent = "Apagar?"; return; } const id = b.closest("tr").dataset.id; delL("st_orc", id); apagar("st_orc", id).then(() => toast("Linha apagada.")).catch(x => toast("Não foi possível apagar: " + x.message, true)); W.re(); },
+  proto(b) { const D = defDoc(), v = Number(b.dataset.v); if (v === D.proto) return; D.proto = v; D.protoLog = (D.protoLog || []).concat({ d: HOJE, nivel: v }); saveDef(D); W.re(); },
+  madd() { const D = defDoc(); D.mvp = (D.mvp || []).concat({ id: nid("m"), t: "", feito: false }); saveDef(D); W.re(); },
+  mdel(b) { const D = defDoc(), id = b.closest("li").dataset.m; D.mvp = D.mvp.filter(x => x.id !== id); saveDef(D); W.re(); },
+  ladd() { const D = defDoc(); D.links = (D.links || []).concat({ id: nid("l"), nome: "", url: "" }); saveDef(D); W.re(); },
+  ldel(b) { const D = defDoc(), id = b.closest("tr").dataset.l; D.links = D.links.filter(x => x.id !== id); saveDef(D); W.re(); },
+  ext() { W.loadExt(true); }
+};
+document.addEventListener("change", e => { const t = e.target, w = t.dataset && t.dataset.w; if (w && H[w]) H[w](t, e); });
+document.addEventListener("click", e => { const b = e.target.closest("[data-wc]"); if (b && HC[b.dataset.wc]) HC[b.dataset.wc](b, e); });
