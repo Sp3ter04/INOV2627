@@ -79,6 +79,14 @@ function ghHtml(e, repo) {
 }
 
 /* ====================== KPIs (folha de cálculo) ====================== */
+const COMPS = ["Marca e comunicação", "Product-market fit", "Comercial", "MVP", "Organização e Hub"];
+const PRIOS = ["Obrigatório", "Importante", "Mais Valia", "Objetivo Específico"];
+const kGeral = k => k.tipo === "Geral";
+const kEdit = k => !kGeral(k) || W.coord;
+const kRow = (k, sems, val) => { const ed = kEdit(k), n = f => ed ? `<td>${inp(`data-w="kdef" data-f="${f}" inputmode="decimal" aria-label="${f}"`, k[f], "n")}</td>` : `<td class="n">${esc(k[f] == null ? "" : k[f])}</td>`;
+  return `<tr data-k="${esc(k.id)}"><th class="s1">${kGeral(k) ? `<span class="pill mut">Geral</span> ${W.coord ? inp('data-w="kdef" data-f="nome" placeholder="Nome do KPI"', k.nome, "nm") : esc(k.nome)}${k.nota ? `<div class="note">${esc(k.nota)}</div>` : ""}` : `<span class="pill warn">Específico</span> ${inp('data-w="kdef" data-f="nome" placeholder="Escrevam o indicador"', k.nome, "nm")}`}</th>
+  <td>${kGeral(k) ? `<span class="pill ${k.prio === "Obrigatório" ? "bad" : "mut"}">${esc(k.prio || "")}</span>` : sel('data-w="kdef" data-f="comp" aria-label="Competência"', COMPS, k.comp)}</td>
+  ${["meta", "cp1", "cp2", "cp3"].map(n).join("")}${sems.map(s => `<td>${inp(`data-w="kval" data-s="${s}" inputmode="decimal" aria-label="${esc(fD(s))}"`, val(s, k.id), "n")}</td>`).join("")}<td class="kc">${kCalc(k)}</td><td>${kEdit(k) ? `<button type="button" class="lnk" data-wc="kdel" aria-label="Apagar KPI">✕</button>` : ""}</td></tr>`; };
 const kAtual = k => { const ds = L("st_kpi").slice().sort((a, b) => String(b.semana).localeCompare(String(a.semana))); for (const d of ds) { const v = num((d.valores || {})[k.id]); if (v !== null) return v; } return null; };
 function kCalc(k) {
   const u = kAtual(k), cp = nextCp(), m = num(k["cp" + cp.cp]) !== null ? num(k["cp" + cp.cp]) : num(k.meta);
@@ -89,10 +97,10 @@ function pKpis() {
   const D = defDoc(), kp = D.kpis || [], off = W.kOff || 0, sems = [], cp = nextCp();
   for (let i = 7; i >= 0; i--) sems.push(addD(SEM_ATUAL, -7 * (i + off)));
   const docs = L("st_kpi"), val = (s, k) => { const d = docs.find(x => x.semana === s); const v = d && d.valores ? d.valores[k] : ""; return v == null ? "" : v; };
-  return `<div class="card"><h2>KPIs</h2><p class="note">Folha de cálculo: escreve nos quadrados e guarda sozinho. Próximo checkpoint: <b>${esc(cp.nome)} · ${fD(cp.data)}</b>. A barra compara o valor atual com a meta desse checkpoint (ou com a meta final, se não houver).</p>
-  <div class="row" style="margin:6px 0"><button type="button" data-wc="kold">‹ Semanas anteriores</button>${off ? `<button type="button" data-wc="know">Voltar ao atual</button>` : ""}<span class="sp"></span><button type="button" class="pri" data-wc="kadd">+ KPI</button></div>
-  ${kp.length ? `<div class="tw"><table class="sheet"><thead><tr><th class="s1">KPI</th><th>Meta final</th><th>CP I</th><th>CP II</th><th>CP III</th>${sems.map(s => `<th class="${s === SEM_ATUAL ? "cur" : ""}">${esc(fD(s))}</th>`).join("")}<th>Atual</th><th></th></tr></thead><tbody>
-   ${kp.map(k => `<tr data-k="${esc(k.id)}"><th class="s1">${inp('data-w="kdef" data-f="nome" placeholder="Nome do KPI"', k.nome, "nm")}</th>${["meta", "cp1", "cp2", "cp3"].map(f => `<td>${inp(`data-w="kdef" data-f="${f}" inputmode="decimal" aria-label="${f}"`, k[f], "n")}</td>`).join("")}${sems.map(s => `<td>${inp(`data-w="kval" data-s="${s}" inputmode="decimal" aria-label="${esc(fD(s))}"`, val(s, k.id), "n")}</td>`).join("")}<td class="kc">${kCalc(k)}</td><td><button type="button" class="lnk" data-wc="kdel" aria-label="Apagar KPI">✕</button></td></tr>`).join("")}</tbody></table></div>` : `<div class="empty">Ainda não há KPIs. Carrega em «+ KPI» (ex.: Entrevistas de validação, Utilizadores, Pilotos).</div>`}</div>`;
+  return `<div class="card"><h2>KPIs</h2><p class="note">Folha de cálculo: escreve nos quadrados e guarda sozinho. Próximo checkpoint: <b>${esc(cp.nome)} · ${fD(cp.data)}</b>. A barra compara o valor atual com a meta desse checkpoint (ou com a meta final, se não houver). Os KPIs <b>gerais</b> são iguais para todas as startups (só o coordenador muda as metas). Nos <b>específicos</b> a equipa escolhe o indicador e a meta. Entregáveis: 0 a 100 (%). Contagens: o número.</p>
+  <div class="row" style="margin:6px 0"><button type="button" data-wc="kold">‹ Semanas anteriores</button>${off ? `<button type="button" data-wc="know">Voltar ao atual</button>` : ""}<span class="sp"></span><button type="button" class="pri" data-wc="kadd">+ KPI específico</button></div>
+  ${kp.length ? `<div class="tw"><table class="sheet"><thead><tr><th class="s1">KPI</th><th>Prioridade / competência</th><th>Meta final</th><th>CP I</th><th>CP II</th><th>CP III</th>${sems.map(s => `<th class="${s === SEM_ATUAL ? "cur" : ""}">${esc(fD(s))}</th>`).join("")}<th>Atual</th><th></th></tr></thead><tbody>
+   ${[...COMPS, ""].map(c => { const g = kp.filter(k => (COMPS.includes(k.comp) ? k.comp : "") === c).sort((x, y) => (kGeral(y) ? 1 : 0) - (kGeral(x) ? 1 : 0)); return g.length ? `<tr class="ban"><th colspan="17">${esc(c || "Outros")}</th></tr>` + g.map(k => kRow(k, sems, val)).join("") : ""; }).join("")}</tbody></table></div>` : `<div class="empty">Ainda não há KPIs. Carrega em «+ KPI» (ex.: Entrevistas de validação, Utilizadores, Pilotos).</div>`}</div>`;
 }
 
 /* ====================== Comercial (semanal, antes da reunião) ====================== */
@@ -113,7 +121,10 @@ function pCom() {
 
 /* ====================== Orçamento ====================== */
 const TOM = ["", "Startup (conta)", "JUNITEC"];
+const CATS_ORC = ["MVP e tecnologia", "Marca e comunicação", "Comercial e marketing", "Eventos e hackathons", "Legal e contabilidade", "Outros"];
+const PARCS = ["1ª parcela", "2ª parcela", "3ª parcela"], PLANO_EST = ["Planeado", "Pedido ao coordenador", "Aprovado", "Gasto"];
 const ORC = {
+  plano: { t: "Plano de gastos (750 € em 3 parcelas de 250 €)", ph: "O que vão gastar", novo: { cat: "", parcela: "1ª parcela", resp: "", estado: "Planeado", real: null } },
   parcela: { t: "Parcelas da JUNITEC", ph: "Ex.: Parcela 1 (Checkpoint I)", est: ["prevista", "desbloqueada", "recebida"], novo: { estado: "prevista" } },
   despesa: { t: "Despesas", ph: "O que se pagou", novo: { reemb: true } },
   premio: { t: "Prémios e grants", ph: "Prémio ou grant", est: ["candidatura", "ganho", "recebido"], novo: { estado: "candidatura" } },
@@ -129,14 +140,18 @@ function orcCalc() {
     else if (o.tipo === "premio") { if (o.estado !== "candidatura") T.premios += v; if (o.estado === "recebido") T.premRec += v; }
     else if (o.tipo === "cliente") { if (o.estado !== "proposta") T.cli += v; if (o.estado === "pago") T.cliPago += v; }
     else if (o.tipo === "invest") { if (o.estado !== "em conversa") T.inv += v; if (o.estado === "recebido") T.invRec += v; } });
+  T.plan = 0; T.planReal = 0; T.porParc = {}; PARCS.forEach(p => T.porParc[p] = 0);
+  O.filter(o => o.tipo === "plano").forEach(o => { const v = num(o.valor) || 0; T.plan += v; T.planReal += num(o.real) || 0; if (T.porParc[o.parcela] !== undefined) T.porParc[o.parcela] += v; });
   T.entradas = T.parcRec + T.premRec + T.cliPago + T.invRec; T.dev = dev; return T;
 }
 function orcTiles() {
   const T = orcCalc(), dv = Object.entries(T.dev);
-  return `<div id="orctiles" class="tiles">${tile(eur(T.parcRec), "Recebido da JUNITEC", `de ${eur(T.parc)} previstos${T.parcDes ? ` · ${eur(T.parcDes)} desbloqueados` : ""}`)}${tile(eur(T.desp), "Despesas", `${eur(T.naoReemb)} não reembolsáveis`)}${tile(eur(T.porReemb), "Por reembolsar", dv.length ? dv.map(([a, v]) => esc(a) + " " + eur(v)).join(" · ") : "nada em falta")}${tile(eur(T.jaReemb), "Já reembolsado")}${tile(eur(T.premios), "Prémios e grants", `${eur(T.premRec)} já recebidos`)}${tile(eur(T.cli), "Clientes", `${eur(T.cliPago)} já pagos`)}${tile(eur(T.inv), "Investimento externo", `${eur(T.invRec)} já recebido`)}${tile(eur(T.entradas - T.saidas), "Saldo de caixa (estimado)", "recebido − pago pela startup e reembolsos feitos")}</div>`;
+  const base = Math.max(T.parc, 750), pp = PARCS.map(p => `${p.slice(0, 2)} ${eur(T.porParc[p])}/250`).join(" · "), exc = PARCS.some(p => T.porParc[p] > 250);
+  return `<div id="orctiles" class="tiles">${tile(eur(T.plan), "Plano de gastos", `${exc ? "⚠ uma parcela passa os 250 € · " : ""}${pp}`)}${tile(eur(base - T.plan), "Por atribuir", `de ${eur(base)} · gasto real do plano ${eur(T.planReal)}`)}${tile(eur(T.parcRec), "Recebido da JUNITEC", `de ${eur(T.parc)} previstos${T.parcDes ? ` · ${eur(T.parcDes)} desbloqueados` : ""}`)}${tile(eur(T.desp), "Despesas", `${eur(T.naoReemb)} não reembolsáveis`)}${tile(eur(T.porReemb), "Por reembolsar", dv.length ? dv.map(([a, v]) => esc(a) + " " + eur(v)).join(" · ") : "nada em falta")}${tile(eur(T.jaReemb), "Já reembolsado")}${tile(eur(T.premios), "Prémios e grants", `${eur(T.premRec)} já recebidos`)}${tile(eur(T.cli), "Clientes", `${eur(T.cliPago)} já pagos`)}${tile(eur(T.inv), "Investimento externo", `${eur(T.invRec)} já recebido`)}${tile(eur(T.entradas - T.saidas), "Saldo de caixa (estimado)", "recebido − pago pela startup e reembolsos feitos")}</div>`;
 }
 function orcLinha(o) {
   const c = ORC[o.tipo], pes = [...TOM, ...nomes()];
+  if (o.tipo === "plano") return `<tr data-id="${esc(o.id)}"><td>${sel('data-w="oc" data-f="cat" aria-label="Categoria"', ["", ...CATS_ORC], o.cat)}</td><td>${inp(`data-w="oc" data-f="desc" placeholder="${esc(c.ph)}"`, o.desc, "wd")}</td><td>${sel('data-w="oc" data-f="resp" aria-label="Responsável"', ["", ...nomes(), "Todos"], o.resp)}</td><td>${sel('data-w="oc" data-f="parcela" aria-label="Parcela"', PARCS, o.parcela)}</td><td>${inp('data-w="oc" data-f="valor" inputmode="decimal" aria-label="Valor planeado em euros"', o.valor, "n")}</td><td>${inp('data-w="oc" data-f="real" inputmode="decimal" aria-label="Gasto real em euros"', o.real, "n")}</td><td>${sel('data-w="oc" data-f="estado" aria-label="Estado"', PLANO_EST, o.estado)}</td><td><button type="button" class="lnk" data-wc="odel" aria-label="Apagar linha">✕</button></td></tr>`;
   const base = `<td>${inp('data-w="oc" data-f="data" type="date"', o.data)}</td><td>${inp(`data-w="oc" data-f="desc" placeholder="${esc(c.ph)}"`, o.desc, "wd")}</td><td>${inp('data-w="oc" data-f="valor" inputmode="decimal" aria-label="Valor em euros"', o.valor, "n")}</td>`;
   const extra = o.tipo === "despesa"
     ? `<td>${sel('data-w="oc" data-f="pagoPor" aria-label="Pago por"', pes, o.pagoPor)}</td><td class="ctr"><input type="checkbox" data-w="oc" data-f="reemb" ${o.reemb ? "checked" : ""} aria-label="Reembolsável"></td><td class="ctr"><input type="checkbox" data-w="oc" data-f="feito" ${o.feito ? "checked" : ""} aria-label="Já reembolsada"></td><td>${sel('data-w="oc" data-f="a" aria-label="Reembolsar a"', pes, o.a)}</td>`
@@ -146,9 +161,9 @@ function orcLinha(o) {
 function pOrc() {
   const O = L("st_orc");
   return `<div class="card"><h2>Orçamento</h2><p class="note">Investimento da JUNITEC por parcelas, despesas (reembolsadas ou não, e a quem), prémios, clientes e investimento externo. Guarda sozinho.</p>${orcTiles()}</div>` +
-    Object.entries(ORC).map(([tp, c]) => { const rows = O.filter(o => o.tipo === tp).sort((a, b) => String(a.data).localeCompare(String(b.data)));
+    Object.entries(ORC).map(([tp, c]) => { const rows = O.filter(o => o.tipo === tp).sort((a, b) => tp === "plano" ? PARCS.indexOf(a.parcela) - PARCS.indexOf(b.parcela) || String(a.cat).localeCompare(String(b.cat)) : String(a.data).localeCompare(String(b.data)));
       return `<div class="card"><div class="row" style="margin:0 0 6px"><h2 style="margin:0">${c.t}</h2><span class="sp"></span><button type="button" data-wc="oadd" data-t="${tp}">+ Linha</button></div>
-      ${rows.length ? `<div class="tw"><table class="sheet"><thead><tr><th>Data</th><th>${tp === "despesa" ? "Descrição" : "Descrição / origem"}</th><th>€</th>${tp === "despesa" ? "<th>Pago por</th><th>Reembolsável</th><th>Já reembolsada</th><th>Reembolsar a</th>" : "<th>Estado</th>"}<th></th></tr></thead><tbody>${rows.map(orcLinha).join("")}</tbody></table></div>` : `<p class="note">Sem linhas.</p>`}</div>`; }).join("");
+      ${rows.length ? `<div class="tw"><table class="sheet"><thead><tr>${tp === "plano" ? "<th>Categoria</th><th>Descrição</th><th>Responsável</th><th>Parcela</th><th>Planeado €</th><th>Gasto real €</th><th>Estado</th>" : `<th>Data</th><th>${tp === "despesa" ? "Descrição" : "Descrição / origem"}</th><th>€</th>${tp === "despesa" ? "<th>Pago por</th><th>Reembolsável</th><th>Já reembolsada</th><th>Reembolsar a</th>" : "<th>Estado</th>"}`}<th></th></tr></thead><tbody>${rows.map(orcLinha).join("")}</tbody></table></div>` : `<p class="note">Sem linhas.</p>`}</div>`; }).join("");
 }
 
 /* ====================== Checkpoints e eventos ====================== */
@@ -224,7 +239,7 @@ const TABS_W = [["eventos", "Checkpoints e eventos"], ["kpis", "KPIs"], ["comerc
 const eDoc = (e, old) => old || { id: W.sid() + "_" + e.id, startupId: W.sid(), evento: e.id, nome: e.nome, data: e.data };
 const rowDoc = (col, id) => { const d = L(col).find(x => x.id === id); return d ? clone(d) : null; };
 const H = {
-  kdef(t) { const tr = t.closest("tr"), D = defDoc(), k = D.kpis.find(x => x.id === tr.dataset.k); if (!k) return; k[t.dataset.f] = t.value.trim(); saveDef(D); tr.querySelector(".kc").innerHTML = kCalc(k); },
+  kdef(t) { const tr = t.closest("tr"), D = defDoc(), k = D.kpis.find(x => x.id === tr.dataset.k); if (!k || !kEdit(k)) return; k[t.dataset.f] = t.value.trim(); saveDef(D); if (t.dataset.f === "comp") return W.re(); tr.querySelector(".kc").innerHTML = kCalc(k); },
   kval(t) {
     const tr = t.closest("tr"), s = t.dataset.s, id = pdsId(W.sid(), s), d = rowDoc("st_kpi", id) || { id, startupId: W.sid(), semana: s, valores: {} };
     const v = t.value.trim().replace(",", "."); d.valores = d.valores || {}; if (v === "") delete d.valores[tr.dataset.k]; else d.valores[tr.dataset.k] = isNaN(Number(v)) ? v : Number(v);
@@ -236,7 +251,7 @@ const H = {
   },
   oc(t) {
     const tr = t.closest("tr"), d = rowDoc("st_orc", tr.dataset.id); if (!d) return; const f = t.dataset.f;
-    d[f] = t.type === "checkbox" ? t.checked : f === "valor" ? num(t.value) : t.value;
+    d[f] = t.type === "checkbox" ? t.checked : (f === "valor" || f === "real") ? num(t.value) : t.value;
     if (f === "pagoPor" && !d.a && d.reemb && t.value && !/^(Startup|JUNITEC)/.test(t.value)) { d.a = t.value; const s2 = tr.querySelector('[data-f="a"]'); if (s2) s2.value = t.value; }
     salvar("st_orc", d); $("#orctiles").outerHTML = orcTiles();
   },
@@ -247,8 +262,8 @@ const H = {
   sd(t) { if (!podeGeral()) return; const D = defDoc(); D[t.dataset.f] = t.value.trim(); if (t.dataset.f === "deck" && D.deck && !D.deckData) D.deckData = HOJE; saveDef(D); if (t.dataset.f === "deck" || t.dataset.f === "nome") W.re(); }
 };
 const HC = {
-  kadd() { const D = defDoc(); D.kpis = (D.kpis || []).concat({ id: nid("k"), nome: "", meta: "", cp1: "", cp2: "", cp3: "" }); saveDef(D); W.re(); },
-  kdel(b) { if (b.dataset.ok !== "1") { b.dataset.ok = "1"; b.textContent = "Apagar?"; return; } const D = defDoc(), id = b.closest("tr").dataset.k; D.kpis = D.kpis.filter(x => x.id !== id); saveDef(D); W.re(); },
+  kadd() { const D = defDoc(); D.kpis = (D.kpis || []).concat({ id: nid("k"), tipo: "Específico", comp: "Comercial", prio: "Objetivo Específico", nome: "", meta: "", cp1: "", cp2: "", cp3: "" }); saveDef(D); W.re(); },
+  kdel(b) { if (b.dataset.ok !== "1") { b.dataset.ok = "1"; b.textContent = "Apagar?"; return; } const D = defDoc(), id = b.closest("tr").dataset.k, k0 = D.kpis.find(x => x.id === id); if (k0 && !kEdit(k0)) return; D.kpis = D.kpis.filter(x => x.id !== id); saveDef(D); W.re(); },
   kold() { W.kOff = (W.kOff || 0) + 4; W.re(); }, know() { W.kOff = 0; W.re(); },
   oadd(b) { const tp = b.dataset.t, d = Object.assign({ id: nid("o"), startupId: W.sid(), tipo: tp, data: HOJE, desc: "", valor: null }, clone(ORC[tp].novo)); salvar("st_orc", d, 0); W.re(); },
   odel(b) { if (b.dataset.ok !== "1") { b.dataset.ok = "1"; b.textContent = "Apagar?"; return; } const id = b.closest("tr").dataset.id; delL("st_orc", id); apagar("st_orc", id).then(() => toast("Linha apagada.")).catch(x => toast("Não foi possível apagar: " + x.message, true)); W.re(); },

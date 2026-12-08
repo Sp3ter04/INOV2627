@@ -68,3 +68,4 @@ ul.fb{padding-left:18px}ul.fb li{margin:6px 0;white-space:pre-line}
 
 .c[readonly]{opacity:.65;cursor:not-allowed}
 .c.bx{border:1px solid var(--line-2);background:var(--surface-2);border-radius:8px;padding:10px 12px;min-height:44px;width:100%}
+.ban th{background:var(--surface-2);color:var(--muted);font-size:.74rem;text-transform:uppercase;letter-spacing:.04em;text-align:left;padding:5px 8px}
