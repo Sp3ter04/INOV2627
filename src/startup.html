@@ -5,23 +5,33 @@
 <title>A minha startup · Inovação 26/27</title>
 <link rel="stylesheet" href="/st.css">
 <script src="/st-core.js"></script>
+<script src="/st-tabs.js"></script>
 </head><body>
 <main id="app" aria-live="polite"><p class="wrap note">A carregar…</p></main>
 <script>
 "use strict";
 /* /startup · área da equipa de cada startup do Innovation Hub.
    O login é o mesmo do /membro (a sessão é partilhada). */
-const st = { cfg: null, pds: [], atas: [], kpi: [], aval: [], sem: SEM_ATUAL, tab: "semana", edAta: null, mes: mesDe(HOJE), msg: "", load: true };
+const st = { cfg: null, pds: [], atas: [], kpi: [], def: [], orc: [], com: [], ev: [], aval: [], ext: {}, sem: SEM_ATUAL, tab: "semana", edAta: null, mes: mesDe(HOJE), msg: "", load: true };
 const me = () => S0.ses ? lc(S0.ses.user.email) : "";
 const euNome = () => st.cfg ? nomeDe(st.cfg, me()) : "";
 const sid = () => st.cfg.id;
+Object.assign(W, { coord: false, sid, cfg: () => st.cfg, me: () => euNome() || me(), re: () => render(), ext: () => st.ext[sid() + "|" + st.sem] || {},
+  async loadExt() {          // equipa: só o GitHub (repositórios públicos); o resto do resumo é do coordenador
+    const k = sid() + "|" + st.sem, repo = repoDe(st.cfg.repo); if (!repo) return;
+    st.ext[k] = { g: { carregar: true } }; render();
+    try { st.ext[k] = { g: { v: await ghSemana(repo, st.sem) } }; } catch (x) { st.ext[k] = { g: { erro: x.message } }; }
+    render();
+  } });
 
 async function carregar() {
   st.load = true; render();
   const c = await lerDocs(["st_cfg"]);
   st.cfg = c.length ? c[0].data : null;
   if (st.cfg) {
-    const [a, v] = await Promise.all([lerDocs(["st_pds", "st_atas", "st_kpi"], "&data->>startupId=eq." + encodeURIComponent(sid())), lerDocs(["st_aval"])]);
+    const [a, v] = await Promise.all([lerDocs(["st_pds", "st_atas", "st_kpi", "st_def", "st_orc", "st_com", "st_eval"], "&data->>startupId=eq." + encodeURIComponent(sid())), lerDocs(["st_aval"])]);
+    const por = c => a.filter(x => x.col === c).map(x => x.data);
+    st.def = por("st_def"); st.orc = por("st_orc"); st.com = por("st_com"); st.ev = por("st_eval");
     st.pds = a.filter(x => x.col === "st_pds").map(x => x.data);
     st.atas = a.filter(x => x.col === "st_atas").map(x => x.data).sort((x, y) => String(y.data).localeCompare(String(x.data)));
     st.kpi = a.filter(x => x.col === "st_kpi").map(x => x.data);
@@ -51,7 +61,7 @@ function topo() {
    <a href="/membro">Ideias</a><button type="button" data-a="out">Sair</button></header>`;
 }
 function tabs() {
-  const T = [["semana", "Semana"], ["atas", "Atas"], ["kpis", "KPIs"], ["aval", "Avaliação"]];
+  const T = [["semana", "Semana"], ...TABS_W.slice(0, 1), ["atas", "Atas"], ...TABS_W.slice(1), ["aval", "Avaliação de pares"]];
   return `<nav class="tabs" aria-label="Secções">${T.map(([k, l]) => `<button type="button" data-a="tab" data-t="${k}" ${st.tab === k ? 'aria-current="page"' : ""}>${l}</button>`).join("")}</nav>`;
 }
 function equipaHtml() {
@@ -72,9 +82,7 @@ function semanaHtml() {
     <label for="p-a">Precisamos de ajuda do coordenador em…</label><textarea id="p-a" style="min-height:60px" placeholder="Contactos, mentoria, parceiros…">${esc(p.ajuda || "")}</textarea>
     <div class="row end"><button class="pri">Guardar PDS</button></div></form>
    <div>
-    <form id="kpif" class="card"><h2>KPIs da semana</h2>
-     ${kp.length ? kp.map(k => `<label for="k-${esc(k.id)}">${esc(k.nome)}${k.unidade ? ` <span class="note">(${esc(k.unidade)})</span>` : ""}${k.meta ? ` <span class="note">· meta ${esc(k.meta)}</span>` : ""}</label><input id="k-${esc(k.id)}" data-k="${esc(k.id)}" inputmode="decimal" value="${esc((kd.valores || {})[k.id] ?? "")}">`).join("") + `<div class="row end"><button class="pri">Guardar KPIs</button></div>` : `<p class="note">O coordenador ainda não definiu os KPIs.</p>`}
-    </form>
+    <div class="card"><h2>KPIs e comercial</h2><p class="note">Preenchem-se nas folhas dos separadores <b>KPIs</b> e <b>Comercial</b>, antes da reunião semanal.</p></div>
     <div class="card"><h2>Ações em aberto</h2><p class="note">Saem das atas. Marca quando estiverem feitas.</p>${acoesAbertas(st.atas)}</div>
    </div></div>`;
 }
@@ -82,11 +90,6 @@ function atasHtml() {
   if (st.edAta !== null) return ataForm(st.cfg, st.edAta ? st.atas.find(a => a.id === st.edAta) : null);
   return `<div class="row" style="margin:0 0 12px"><button type="button" class="pri" data-a="ata-nova">+ Nova ata</button><span class="note">Registem as reuniões: o que se decidiu e quem faz o quê até quando.</span></div>
    ${st.atas.length ? st.atas.map((a, i) => ataCard(a, i === 0)).join("") : `<div class="empty">Ainda não há atas.</div>`}`;
-}
-function kpisHtml() {
-  const kp = st.cfg.kpis || [];
-  return `<div class="card"><h2>KPIs</h2><p class="note">Os valores preenchem-se no separador Semana. Metas para os checkpoints: 6 jan, 19 mar e 11 mai.</p>${kpiTabela(st.cfg, st.kpi, 8)}
-  ${kp.some(k => k.cp1 || k.cp2 || k.cp3) ? `<h3>Metas por checkpoint</h3><div class="tw"><table><thead><tr><th>KPI</th><th>CP I · 6 jan</th><th>CP II · 19 mar</th><th>CP III · 11 mai</th></tr></thead><tbody>${kp.map(k => `<tr><th>${esc(k.nome)}</th><td>${esc(k.cp1 || "")}</td><td>${esc(k.cp2 || "")}</td><td>${esc(k.cp3 || "")}</td></tr>`).join("")}</tbody></table></div>` : ""}</div>`;
 }
 function avalHtml() {
   const outros = (st.cfg.equipa || []).filter(m => lc(m.email) !== me()), m = st.mes;
@@ -110,7 +113,7 @@ function render() {
   if ((S0.ses.user.user_metadata || {}).must_change) { A.innerHTML = trocarHtml(); return; }
   if (st.load) { A.innerHTML = topo() + `<p class="wrap note">A carregar…</p>`; return; }
   if (!st.cfg) { A.innerHTML = topo() + `<div class="wrap narrow"><div class="card"><h1>Ainda não estás numa startup</h1><p>Quando o coordenador te juntar a uma equipa, a tua startup aparece aqui.</p><p><a href="/membro">Voltar às ideias</a></p></div></div>`; return; }
-  const corpo = { semana: semanaHtml, atas: atasHtml, kpis: kpisHtml, aval: avalHtml }[st.tab]();
+  const corpo = ({ semana: semanaHtml, atas: atasHtml, aval: avalHtml }[st.tab] || PAINEL[st.tab] || semanaHtml)();
   A.innerHTML = topo() + `<div class="wrap"><h1>${esc(st.cfg.marca)}</h1>${equipaHtml()}${tabs()}${corpo}</div>`;
 }
 
@@ -131,11 +134,6 @@ document.addEventListener("submit", async e => {
     const est = (f.querySelector("input[name=estado]:checked") || {}).value || "";
     const d = { id: pdsId(sid(), st.sem), startupId: sid(), semana: st.sem, estado: est, feito: $("#p-f").value.trim(), proximo: $("#p-p").value.trim(), bloqueios: $("#p-b").value.trim(), ajuda: $("#p-a").value.trim(), autor: me(), autorNome: euNome(), em: new Date().toISOString() };
     await guarda(async () => { await gravar("st_pds", d); st.pds = st.pds.filter(x => x.id !== d.id).concat(d); render(); }, "PDS guardado.");
-  } else if (f.id === "kpif") {
-    const old = st.kpi.find(x => x.semana === st.sem) || {}, v = {};
-    $$("#kpif input[data-k]").forEach(i => { const t = i.value.trim().replace(",", "."); if (t !== "") v[i.dataset.k] = isNaN(Number(t)) ? t : Number(t); });
-    const d = Object.assign({}, old, { id: pdsId(sid(), st.sem), startupId: sid(), semana: st.sem, valores: v, autor: me(), em: new Date().toISOString() });
-    await guarda(async () => { await gravar("st_kpi", d); st.kpi = st.kpi.filter(x => x.id !== d.id).concat(d); render(); }, "KPIs guardados.");
   } else if (f.id === "ataf") {
     const d = ataLer(sid(), euNome()); if (!d.data) return;
     await guarda(async () => { await gravar("st_atas", d); st.atas = st.atas.filter(x => x.id !== d.id).concat(d).sort((x, y) => String(y.data).localeCompare(String(x.data))); st.edAta = null; render(); }, "Ata guardada.");

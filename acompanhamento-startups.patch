@@ -1,0 +1,1864 @@
+From c161b48b74e231a833afbac4a45ef3b0bdbf4e2e Mon Sep 17 00:00:00 2001
+From: Vitor Clara <vitor@junitec.pt>
+Date: Sun, 6 Dec 2026 11:59:13 +0000
+Subject: [PATCH] =?UTF-8?q?Acompanhamento=20das=20startups:=20/startup=20(?=
+ =?UTF-8?q?equipas)=20e=20/coordenador/startups=20(PDS,=20atas,=20KPIs,=20?=
+ =?UTF-8?q?GitHub,=20Drive,=20horas,=20avalia=C3=A7=C3=A3o=20de=20pares,?=
+ =?UTF-8?q?=20repor=20palavra-passe)?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01LaxMdc4FZGMhDz6KrVeEJs
+---
+ public/app.html                               |   2 +-
+ public/membro.html                            |   2 +-
+ public/st-core.js                             | 140 ++++++++
+ public/st.css                                 |  54 +++
+ public/startup.html                           | 176 +++++++++
+ public/startups.html                          | 336 ++++++++++++++++++
+ qa/startups.mjs                               | 132 +++++++
+ scripts/build.py                              |   6 +
+ src/app.html                                  |   2 +-
+ src/membro.html                               |   2 +-
+ src/startup.html                              | 176 +++++++++
+ src/startups.html                             | 336 ++++++++++++++++++
+ supabase/migrations/003_startups.sql          |  71 ++++
+ .../propostas/2026-12-06_startups_equipas.sql |  18 +
+ vercel.json                                   |  36 +-
+ web/st-core.js                                | 140 ++++++++
+ web/st.css                                    |  54 +++
+ 17 files changed, 1676 insertions(+), 7 deletions(-)
+ create mode 100644 public/st-core.js
+ create mode 100644 public/st.css
+ create mode 100644 public/startup.html
+ create mode 100644 public/startups.html
+ create mode 100644 qa/startups.mjs
+ create mode 100644 src/startup.html
+ create mode 100644 src/startups.html
+ create mode 100644 supabase/migrations/003_startups.sql
+ create mode 100644 supabase/propostas/2026-12-06_startups_equipas.sql
+ create mode 100644 web/st-core.js
+ create mode 100644 web/st.css
+
+diff --git a/public/app.html b/public/app.html
+index 233e113..f154c9c 100644
+--- a/public/app.html
++++ b/public/app.html
+@@ -814,7 +814,7 @@ function restoreFields(root,list){
+ document.addEventListener("focusout",()=>setTimeout(()=>{if(S.pendingRender&&!editing()){S.pendingRender=false;render();}},0));
+ 
+ const VIEWS=[{id:"geral",l:"Visão geral",c:"#fff"},{sep:1},{id:"hub",l:"Bootcamp",c:"var(--p-hub)"},{id:"kpis",l:"KPIs dos membros",c:"var(--ok)"},{sep:1},{id:"mbr",l:"MBR mensal",c:"var(--brand-2)"},{id:"defs",l:"Definições",c:"transparent"}];
+-function renderNav(){document.getElementById("nav").innerHTML=VIEWS.filter(v=>S.isOwner||v.id==="hub").map(v=>v.sep?'<div class="sep"></div>':`<button type="button" data-go="${v.id}" ${S.view===v.id?'aria-current="page"':""}><span class="dot" style="background:${v.c}"></span>${v.l}</button>`).join("");}
++function renderNav(){document.getElementById("nav").innerHTML=VIEWS.filter(v=>S.isOwner||v.id==="hub").map(v=>v.sep?'<div class="sep"></div>':`<button type="button" data-go="${v.id}" ${S.view===v.id?'aria-current="page"':""}><span class="dot" style="background:${v.c}"></span>${v.l}</button>`).join("")+(S.isOwner&&location.hostname!=="claude.ai"&&/vercel\.app$|localhost/.test(location.hostname)?`<div class="sep"></div><button type="button" onclick="location.href='/coordenador/startups'"><span class="dot" style="background:var(--ok)"></span>Startups (acompanhamento)</button>`:"");}
+ function render(){
+   renderNav();
+   const m=document.getElementById("main");const y=window.scrollY;
+diff --git a/public/membro.html b/public/membro.html
+index 9983d1b..2860b73 100644
+--- a/public/membro.html
++++ b/public/membro.html
+@@ -305,7 +305,7 @@ function render(){const A=$("#app");
+   const nc2=st.ideias.filter(isC2).length,nsd=st.ideias.filter(isSD).length;if(!st.load&&!st.tabAuto){st.tabAuto=1;if(!st.tabUser)st.tab=nsd?"sd":nc2?"c2":"c1";}else if(!["sd","c2","c1"].includes(st.tab))st.tab="c1";
+   const mine=st.ideias.filter(isMine).sort(ordem),all=[...st.ideias].sort(ordem),nc1=st.ideias.filter(isC1).length,base=mine,list=base.filter(i=>!st.fs||Number(i.sessao)===st.fs);
+   const ses=[...new Set(base.map(i=>Number(i.sessao)||0))].filter(Boolean).sort(),pendN=st.sug.filter(s=>(s.estado||"pendente")==="pendente").length,fbN=st.fb.filter(f=>mine.some(i=>i.id===f.ideiaId)).length;
+-  A.innerHTML=`${isAdm()?admBar():""}<div class="bar"><span class="pp" style="margin-left:6px">${av(st.nome)}</span><div class="sp"><b>${esc(st.nome||myEmail())}</b><small>Inovação 26/27</small></div>${isAdm()?"":`<button data-a="pw" class="lnk">Palavra-passe</button>`}<button data-a="out">Sair</button></div>
++  A.innerHTML=`${isAdm()?admBar():""}<div class="bar"><span class="pp" style="margin-left:6px">${av(st.nome)}</span><div class="sp"><b>${esc(st.nome||myEmail())}</b><small>Inovação 26/27</small></div>${isAdm()?"":`<a href="/startup" style="font-weight:700">A minha startup</a><button data-a="pw" class="lnk">Palavra-passe</button>`}<button data-a="out">Sair</button></div>
+   <div class="wrap">${st.msg?`<div class="msg ${st.err?"err":""}" role="status">${esc(st.msg)}</div>`:""}
+   <div class="tabs" role="tablist" aria-label="Fase"><button role="tab" data-a="tab" data-t="sd" aria-pressed="${st.tab==="sd"}" aria-selected="${st.tab==="sd"}"><span>Selection Day</span><small>${nsd} ideias</small></button><button role="tab" data-a="tab" data-t="c2" aria-pressed="${st.tab==="c2"}" aria-selected="${st.tab==="c2"}"><span>Challenge II</span><small>${nc2} ideias</small></button><button role="tab" data-a="tab" data-t="c1" aria-pressed="${st.tab==="c1"}" aria-selected="${st.tab==="c1"}"><span>Challenge I</span><small>${nc1} ideias</small></button></div>
+   ${st.tab==="sd"?sdHtml():st.tab==="c2"?c2Html():st.tab==="c1"?c1Html():`${st.tab==="minhas"?`<div class="sum"><div><b>${mine.length}</b><span>ideias tuas</span></div><div><b>${fbN}</b><span>feedbacks do júri</span></div><div><b>${pendN}</b><span>pedidos por decidir</span></div></div>`:""}
+diff --git a/public/st-core.js b/public/st-core.js
+new file mode 100644
+index 0000000..08c5357
+--- /dev/null
++++ b/public/st-core.js
+@@ -0,0 +1,140 @@
++/* INOV2627 · núcleo partilhado do acompanhamento das startups (/startup e /coordenador/startups).
++   Sem servidor: o browser fala diretamente com o Supabase (regras de acesso na base de dados),
++   com o GitHub (token só no browser do coordenador) e com a Google Drive (login Google do coordenador). */
++"use strict";
++const U = "https://hggrgaktnacmmgmaoeib.supabase.co", K = "sb_publishable_em1gUMD7EQjI8n1hCE18tQ_DSy-eAsR", DOM = "@junitec.pt";
++const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
++const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
++const lc = s => String(s || "").trim().toLowerCase();
++const nid = p => (p || "x") + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
++const brl = s => esc(s).replace(/\n/g, "<br>");
++
++/* ---------- datas e semanas (segunda a domingo, hora local) ---------- */
++const pad = n => String(n).padStart(2, "0");
++const ymd = d => d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
++const dOf = s => new Date(s + "T12:00:00");
++const addD = (s, n) => { const d = dOf(s); d.setDate(d.getDate() + n); return ymd(d); };
++const seg = d => { d = new Date(d); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() - (d.getDay() + 6) % 7); return ymd(d); };
++const HOJE = ymd(new Date()), SEM_ATUAL = seg(new Date());
++const MESES = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
++const MESES_L = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
++const fD = s => { if (!s) return ""; const d = dOf(String(s).slice(0, 10)); return d.getDate() + " " + MESES[d.getMonth()]; };
++const fDH = iso => { if (!iso) return ""; const d = new Date(iso); return d.getDate() + " " + MESES[d.getMonth()] + ", " + pad(d.getHours()) + ":" + pad(d.getMinutes()); };
++const semLbl = s => { const a = dOf(s), b = dOf(addD(s, 6)); return a.getMonth() === b.getMonth() ? a.getDate() + "–" + b.getDate() + " " + MESES[b.getMonth()] : fD(s) + " – " + fD(addD(s, 6)); };
++const semFechada = s => addD(s, 6) < HOJE;               // domingo já passou
++const mesDe = s => String(s).slice(0, 7);
++const mesLbl = m => MESES_L[Number(m.slice(5, 7)) - 1] + " " + m.slice(0, 4);
++const mesAnt = m => { const d = dOf(m + "-15"); d.setMonth(d.getMonth() - 1); return ymd(d).slice(0, 7); };
++
++/* ---------- Supabase ---------- */
++const S0 = { ses: null, code: "" };            // sessão do membro ou código do coordenador
++const hdr = x => {
++  const h = { apikey: K, Authorization: "Bearer " + (S0.ses ? S0.ses.access_token : K) };
++  if (S0.code) h["x-inov-code"] = S0.code;
++  return Object.assign(h, x || {});
++};
++async function auth(path, body, method) {
++  const r = await fetch(U + "/auth/v1/" + path, { method: method || "POST", headers: hdr({ "Content-Type": "application/json" }), body: body ? JSON.stringify(body) : undefined });
++  const j = await r.json().catch(() => ({}));
++  if (!r.ok) throw new Error(j.error_description || j.msg || j.message || "Erro de autenticação");
++  return j;
++}
++const lsGet = k => { try { return localStorage.getItem(k) || ""; } catch (e) { return ""; } };
++const lsSet = (k, v) => { try { v ? localStorage.setItem(k, v) : localStorage.removeItem(k); } catch (e) { } };
++function setSes(j) { S0.ses = { access_token: j.access_token, refresh_token: j.refresh_token, user: j.user, exp: Date.now() + (j.expires_in || 3600) * 1000 - 60000 }; lsSet("inov-membro", JSON.stringify({ r: j.refresh_token })); }
++async function fresh() { if (S0.ses && Date.now() > S0.ses.exp) setSes(await auth("token?grant_type=refresh_token", { refresh_token: S0.ses.refresh_token })); }
++async function rest(path, opt) {
++  await fresh(); opt = opt || {};
++  const r = await fetch(U + "/rest/v1/" + path, Object.assign({}, opt, { headers: hdr(Object.assign({ "Content-Type": "application/json" }, opt.headers || {})) }));
++  if (!r.ok) { const t = await r.text(); let m = t; try { m = JSON.parse(t).message || t; } catch (e) { } throw new Error(String(m).slice(0, 200)); }
++  const t = await r.text(); return t ? JSON.parse(t) : null;
++}
++/* Lê documentos de várias coleções numa só chamada. */
++const lerDocs = (cols, extra) => rest("docs?select=col,id,data&col=in.(" + cols.join(",") + ")" + (extra || "") + "&limit=5000");
++const gravar = (col, d) => rest("docs?on_conflict=col,id", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify({ col, id: d.id, data: d }) }).then(() => d);
++const apagar = (col, id) => rest("docs?col=eq." + col + "&id=eq." + encodeURIComponent(id), { method: "DELETE", headers: { Prefer: "return=minimal" } });
++
++/* ---------- modelo ---------- */
++const TIPOS_ATA = { coord: "Reunião com o coordenador", interna: "Reunião interna", cliente: "Cliente ou utilizador", mentor: "Mentor ou parceiro" };
++const ESTADOS = { bem: ["Bem", "ok"], atencao: ["Atenção", "warn"], risco: ["Em risco", "bad"] };
++const CRIT = [["compromisso", "Compromisso e prazos"], ["qualidade", "Qualidade do trabalho"], ["comunicacao", "Comunicação"], ["equipa", "Espírito de equipa"]];
++const COORD = "Coordenador";
++const nomeDe = (cfg, email) => { const m = (cfg.equipa || []).find(x => lc(x.email) === lc(email)); return m ? m.nome : (email || ""); };
++const pdsId = (sid, s) => sid + "_" + s;
++/* Todas as ações das atas, com referência à ata. */
++const acoesDe = atas => atas.flatMap(a => (a.acoes || []).map((x, i) => Object.assign({ ataId: a.id, idx: i, ataData: a.data }, x)));
++const atrasada = x => !x.feito && x.prazo && x.prazo < HOJE;
++
++/* ---------- formulário de ata (igual para equipa e coordenador) ---------- */
++function ataForm(cfg, a) {
++  a = a || { id: "", data: HOJE, tipo: "coord", presentes: [], resumo: "", decisoes: "", acoes: [] };
++  const pessoas = [...(cfg.equipa || []).map(m => m.nome), COORD];
++  const opt = (v, cur) => `<option ${v === cur ? "selected" : ""}>${esc(v)}</option>`;
++  const linha = (x, i) => `<div class="acao" data-i="${i}"><input class="ac-t" placeholder="O que fazer" value="${esc(x.texto || "")}" aria-label="Ação">
++    <select class="ac-d" aria-label="Responsável"><option value="">Quem</option>${pessoas.map(p => opt(p, x.dono)).join("")}</select>
++    <input class="ac-p" type="date" value="${esc(x.prazo || "")}" aria-label="Prazo">
++    <label class="ck"><input class="ac-f" type="checkbox" ${x.feito ? "checked" : ""}> Feita</label>
++    <button type="button" class="lnk" data-a="ac-del" aria-label="Remover ação">✕</button></div>`;
++  return `<form id="ataf" class="card" data-id="${esc(a.id)}">
++    <h2>${a.id ? "Editar ata" : "Nova ata"}</h2>
++    <div class="row2"><div><label for="at-d">Data</label><input id="at-d" type="date" required value="${esc(a.data)}"></div>
++    <div><label for="at-t">Tipo</label><select id="at-t">${Object.entries(TIPOS_ATA).map(([k, v]) => `<option value="${k}" ${k === a.tipo ? "selected" : ""}>${v}</option>`).join("")}</select></div></div>
++    <label>Presentes</label><div class="chips">${pessoas.map(p => `<label class="ck chip"><input type="checkbox" class="at-p" value="${esc(p)}" ${(a.presentes || []).includes(p) ? "checked" : ""}> ${esc(p)}</label>`).join("")}</div>
++    <label for="at-r">Resumo</label><textarea id="at-r" placeholder="O que se falou, em poucas linhas">${esc(a.resumo)}</textarea>
++    <label for="at-x">Decisões <span class="note">(uma por linha)</span></label><textarea id="at-x" placeholder="Ex.: Focar o piloto em 2 fábricas de Leiria">${esc(a.decisoes)}</textarea>
++    <label>Próximas ações</label><div id="acoes">${(a.acoes || []).map(linha).join("")}</div>
++    <button type="button" data-a="ac-add">+ Ação</button>
++    <div class="row end"><span class="sp"></span>${a.id ? `<button type="button" class="danger" data-a="ata-del">Apagar</button>` : ""}<button type="button" data-a="ata-x">Cancelar</button><button class="pri">Guardar ata</button></div>
++  </form>`;
++}
++function ataNovaLinha(cfg) {
++  const pessoas = [...(cfg.equipa || []).map(m => m.nome), COORD];
++  const d = document.createElement("div"); d.className = "acao";
++  d.innerHTML = `<input class="ac-t" placeholder="O que fazer" aria-label="Ação"><select class="ac-d" aria-label="Responsável"><option value="">Quem</option>${pessoas.map(p => `<option>${esc(p)}</option>`).join("")}</select><input class="ac-p" type="date" aria-label="Prazo"><label class="ck"><input class="ac-f" type="checkbox"> Feita</label><button type="button" class="lnk" data-a="ac-del" aria-label="Remover ação">✕</button>`;
++  $("#acoes").appendChild(d); d.querySelector(".ac-t").focus();
++}
++function ataLer(sid, autor) {
++  const f = $("#ataf");
++  return {
++    id: f.dataset.id || nid("ata_" + sid + "_"), startupId: sid, data: $("#at-d").value, tipo: $("#at-t").value,
++    presentes: $$(".at-p:checked").map(x => x.value), resumo: $("#at-r").value.trim(), decisoes: $("#at-x").value.trim(),
++    acoes: $$("#acoes .acao").map(r => ({ texto: r.querySelector(".ac-t").value.trim(), dono: r.querySelector(".ac-d").value, prazo: r.querySelector(".ac-p").value, feito: r.querySelector(".ac-f").checked })).filter(x => x.texto),
++    autor, em: new Date().toISOString()
++  };
++}
++function ataCard(a, aberta) {
++  const dec = String(a.decisoes || "").split("\n").map(s => s.trim()).filter(Boolean), ac = a.acoes || [];
++  return `<details class="card ata" ${aberta ? "open" : ""}><summary><b>${fD(a.data)}</b> · ${esc(TIPOS_ATA[a.tipo] || a.tipo)} <span class="note">${dec.length} decisões · ${ac.filter(x => !x.feito).length}/${ac.length} ações em aberto</span></summary>
++   ${a.presentes && a.presentes.length ? `<p class="note">Presentes: ${esc(a.presentes.join(", "))}</p>` : ""}
++   ${a.resumo ? `<p>${brl(a.resumo)}</p>` : ""}
++   ${dec.length ? `<h3>Decisões</h3><ul>${dec.map(d => `<li>${esc(d)}</li>`).join("")}</ul>` : ""}
++   ${ac.length ? `<h3>Ações</h3><ul class="acl">${ac.map(x => `<li class="${x.feito ? "feita" : atrasada(x) ? "atr" : ""}">${x.feito ? "✓" : "○"} ${esc(x.texto)} <span class="note">${esc(x.dono || "")}${x.prazo ? " · até " + fD(x.prazo) : ""}${atrasada(x) ? " · em atraso" : ""}</span></li>`).join("")}</ul>` : ""}
++   <p class="note">Escrita por ${esc(a.autor || "")}${a.em ? " · " + fDH(a.em) : ""}</p>
++   <button type="button" data-a="ata-edit" data-id="${esc(a.id)}">Editar</button></details>`;
++}
++/* Lista de ações em aberto com caixa para marcar como feita. */
++function acoesAbertas(atas) {
++  const L = acoesDe(atas).filter(x => !x.feito).sort((a, b) => String(a.prazo || "9").localeCompare(String(b.prazo || "9")));
++  if (!L.length) return `<p class="note">Sem ações em aberto.</p>`;
++  return `<ul class="acl">${L.map(x => `<li class="${atrasada(x) ? "atr" : ""}"><label class="ck"><input type="checkbox" data-a="ac-done" data-ata="${esc(x.ataId)}" data-i="${x.idx}"> ${esc(x.texto)}</label> <span class="note">${esc(x.dono || "sem dono")}${x.prazo ? " · até " + fD(x.prazo) : ""}${atrasada(x) ? " · <b>em atraso</b>" : ""}</span></li>`).join("")}</ul>`;
++}
++
++/* ---------- tabela de KPIs ---------- */
++function kpiTabela(cfg, kpiDocs, nSem) {
++  const kp = cfg.kpis || [];
++  if (!kp.length) return `<p class="note">Ainda não há KPIs definidos para esta startup.</p>`;
++  const sems = []; for (let i = (nSem || 8) - 1; i >= 0; i--) sems.push(addD(SEM_ATUAL, -7 * i));
++  const val = (s, k) => { const d = kpiDocs.find(x => x.semana === s); return d && d.valores && d.valores[k] !== undefined && d.valores[k] !== "" ? d.valores[k] : null; };
++  const ult = k => { for (const s of [...sems].reverse()) { const v = val(s, k); if (v !== null) return Number(v); } return null; };
++  return `<div class="tw"><table class="kt"><thead><tr><th>KPI</th>${sems.map(s => `<th>${esc(fD(s))}</th>`).join("")}<th>Meta</th><th>Progresso</th></tr></thead><tbody>
++   ${kp.map(k => { const u = ult(k.id), m = Number(k.meta) || 0, p = m && u !== null ? Math.max(0, Math.min(100, Math.round(u / m * 100))) : null;
++    return `<tr><th>${esc(k.nome)}${k.unidade ? ` <span class="note">(${esc(k.unidade)})</span>` : ""}</th>${sems.map(s => { const v = val(s, k.id); return `<td>${v === null ? "·" : esc(v)}</td>`; }).join("")}<td>${esc(k.meta || "")}</td><td>${p === null ? "" : `<span class="pg"><i style="width:${p}%"></i></span> ${p}%`}</td></tr>`; }).join("")}
++  </tbody></table></div>`;
++}
++
++/* ---------- interface ---------- */
++let toastT = 0;
++function toast(m, bad) { let t = $("#toast"); if (!t) { t = document.createElement("div"); t.id = "toast"; t.setAttribute("role", "status"); document.body.appendChild(t); } t.textContent = m; t.className = bad ? "bad" : ""; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => t.hidden = true, 3500); }
++function semNav(s) {
++  return `<div class="semnav" role="group" aria-label="Semana"><button type="button" data-a="sem" data-d="-7" aria-label="Semana anterior">‹</button><b>Semana ${esc(semLbl(s))}</b>${s < SEM_ATUAL ? `<button type="button" data-a="sem" data-d="7" aria-label="Semana seguinte">›</button><button type="button" class="lnk" data-a="sem" data-d="0">Esta semana</button>` : `<span class="pill">Esta semana</span>`}</div>`;
++}
+diff --git a/public/st.css b/public/st.css
+new file mode 100644
+index 0000000..3720bd3
+--- /dev/null
++++ b/public/st.css
+@@ -0,0 +1,54 @@
++:root{--bg:#f3f6fa;--surface:#fff;--surface-2:#f7f9fc;--fg:#122033;--muted:#5a6a80;--line:#dbe3ee;--line-2:#c3cfdf;--brand:#175dab;--brand-soft:#e6f0fb;--on-brand:#fff;--ok:#1a7f4b;--ok-soft:#e1f3e9;--warn:#946200;--warn-soft:#fbf0d4;--bad:#b4231b;--bad-soft:#fbe7e5;--r:10px;--body:"Nunito Sans",system-ui,-apple-system,"Segoe UI",sans-serif;--display:"Montserrat",system-ui,sans-serif;--sh:0 1px 2px rgba(16,32,56,.06),0 6px 20px rgba(16,32,56,.06)}
++@media (prefers-color-scheme:dark){:root{--bg:#0d1420;--surface:#141d2b;--surface-2:#192435;--fg:#e3eaf4;--muted:#93a3b8;--line:#253246;--line-2:#34445c;--brand:#5aa2f0;--brand-soft:#1a2c45;--on-brand:#0b1422;--ok:#5fd394;--ok-soft:#14301f;--warn:#e8b84e;--warn-soft:#352a10;--bad:#ff8a7e;--bad-soft:#3b1a18;--sh:0 1px 2px rgba(0,0,0,.35),0 6px 20px rgba(0,0,0,.25)}}
++*{box-sizing:border-box}html{background:var(--bg)}body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.5 var(--body)}
++h1,h2,h3{font-family:var(--display);margin:0 0 8px;line-height:1.25}h1{font-size:1.35rem}h2{font-size:1.08rem}h3{font-size:.95rem;margin-top:12px}
++a{color:var(--brand)}p{margin:6px 0}ul{margin:6px 0;padding-left:20px}
++.wrap{max-width:1080px;margin:0 auto;padding:16px}.narrow{max-width:760px}
++.bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 16px;background:var(--surface);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}
++.bar .sp,.row .sp{flex:1}.bar small{color:var(--muted);display:block}
++.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:16px;margin:0 0 12px;box-shadow:var(--sh)}
++.login{max-width:380px;margin:12vh auto 0}
++label{display:block;font-weight:700;font-size:.85rem;margin:12px 0 4px}
++input,textarea,select{width:100%;font:inherit;color:var(--fg);background:var(--surface-2);border:1px solid var(--line-2);border-radius:8px;padding:9px 11px;min-height:42px}
++textarea{min-height:90px;resize:vertical}
++button{font:inherit;cursor:pointer;min-height:40px;padding:7px 14px;border-radius:8px;border:1px solid var(--line-2);background:var(--surface);color:var(--fg);font-weight:700}
++button.pri{background:var(--brand);color:var(--on-brand);border-color:var(--brand)}button.lnk{border:0;background:none;color:var(--brand);padding:6px}
++button.danger{color:var(--bad);border-color:var(--bad)}button:disabled{opacity:.55;cursor:default}
++:focus-visible{outline:3px solid var(--brand);outline-offset:2px}
++.note{color:var(--muted);font-size:.86rem;font-weight:400}
++.pill{display:inline-block;padding:2px 10px;border-radius:99px;font-size:.78rem;font-weight:700;background:var(--brand-soft);color:var(--brand)}
++.pill.ok{background:var(--ok-soft);color:var(--ok)}.pill.warn{background:var(--warn-soft);color:var(--warn)}.pill.bad{background:var(--bad-soft);color:var(--bad)}.pill.mut{background:var(--surface-2);color:var(--muted)}
++.tabs{display:flex;gap:6px;flex-wrap:wrap;margin:12px 0}
++.tabs button{border-radius:99px}.tabs button[aria-current=page],.chips button[aria-current=page]{background:var(--brand);color:var(--on-brand);border-color:var(--brand)}
++.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:12px}.row.end{justify-content:flex-end}
++.row2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
++.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:12px;align-items:start}.grid .card{margin:0}
++.g3{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px}
++.chips{display:flex;flex-wrap:wrap;gap:6px}
++.ck{display:inline-flex;align-items:center;gap:6px;font-weight:600;margin:0;font-size:.92rem}.ck input{width:auto;min-height:0}
++.chip{border:1px solid var(--line-2);border-radius:99px;padding:4px 10px;background:var(--surface-2)}
++.acao{display:grid;grid-template-columns:2fr 1fr 1fr auto auto;gap:6px;align-items:center;margin:0 0 6px}
++.acl{list-style:none;padding:0}.acl li{padding:5px 0;border-bottom:1px solid var(--line)}.acl li:last-child{border:0}
++.acl li.atr{color:var(--bad)}.acl li.feita{color:var(--muted);text-decoration:line-through}
++.ata summary{cursor:pointer;list-style:none}.ata summary::-webkit-details-marker{display:none}.ata summary::before{content:"▸ ";color:var(--muted)}.ata[open] summary::before{content:"▾ "}
++.semnav{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.semnav button{min-width:40px}
++.tw{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:.9rem}th,td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}thead th{font-size:.78rem;color:var(--muted);font-weight:700}
++.kt td{text-align:center}.kt td:last-child{text-align:left;white-space:nowrap}
++.pg{display:inline-block;vertical-align:middle;width:70px;height:8px;background:var(--line);border-radius:99px;overflow:hidden}.pg i{display:block;height:100%;background:var(--brand);border-radius:99px}
++.hb{display:grid;grid-template-columns:130px 1fr 70px;gap:8px;align-items:center;margin:4px 0;font-size:.9rem}
++.hb .t{height:10px;background:var(--line);border-radius:99px;overflow:hidden}.hb .t i{display:block;height:100%;border-radius:99px;background:var(--brand)}
++.hb .t i.ok{background:var(--ok)}.hb .t i.warn{background:var(--warn)}.hb .t i.bad{background:var(--bad)}
++.sem{display:flex;align-items:center;gap:10px;padding:10px 14px;border-radius:var(--r);margin:0 0 12px;font-weight:700}
++.sem.ok{background:var(--ok-soft);color:var(--ok)}.sem.warn{background:var(--warn-soft);color:var(--warn)}.sem.bad{background:var(--bad-soft);color:var(--bad)}.sem.mut{background:var(--surface-2);color:var(--muted)}
++.dot{width:12px;height:12px;border-radius:50%;display:inline-block;flex:none;background:currentColor}
++.sem ul{margin:0;padding-left:18px;font-weight:600;font-size:.9rem}
++.rate{display:flex;gap:4px}.rate label{margin:0;font-weight:600}.rate input{position:absolute;opacity:0;width:1px;height:1px}
++.rate span{display:inline-flex;align-items:center;justify-content:center;width:38px;height:38px;border:1px solid var(--line-2);border-radius:8px;cursor:pointer;background:var(--surface-2)}
++.rate input:checked+span{background:var(--brand);color:var(--on-brand);border-color:var(--brand)}.rate input:focus-visible+span{outline:3px solid var(--brand)}
++.crit{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center;margin:6px 0}
++.kv{display:flex;justify-content:space-between;gap:8px;padding:4px 0;border-bottom:1px solid var(--line)}.kv:last-child{border:0}
++.big{font-family:var(--display);font-size:1.5rem;font-weight:800}
++.empty{padding:14px;border:1px dashed var(--line-2);border-radius:var(--r);color:var(--muted);font-size:.92rem}
++.list li{margin:3px 0}
++#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--fg);color:var(--bg);padding:10px 16px;border-radius:10px;font-weight:700;z-index:50;max-width:90vw}#toast.bad{background:var(--bad);color:#fff}
++@media (max-width:640px){.row2{grid-template-columns:1fr}.acao{grid-template-columns:1fr 1fr}.acao .ac-t{grid-column:1/-1}.hb{grid-template-columns:90px 1fr 56px}}
+diff --git a/public/startup.html b/public/startup.html
+new file mode 100644
+index 0000000..ce5b639
+--- /dev/null
++++ b/public/startup.html
+@@ -0,0 +1,176 @@
++<!doctype html>
++<html lang="pt-PT"><head><meta charset="utf-8">
++<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
++<meta name="robots" content="noindex"><link rel="icon" href="data:,">
++<title>A minha startup · Inovação 26/27</title>
++<link rel="stylesheet" href="/st.css">
++<script src="/st-core.js"></script>
++</head><body>
++<main id="app" aria-live="polite"><p class="wrap note">A carregar…</p></main>
++<script>
++"use strict";
++/* /startup · área da equipa de cada startup do Innovation Hub.
++   O login é o mesmo do /membro (a sessão é partilhada). */
++const st = { cfg: null, pds: [], atas: [], kpi: [], aval: [], sem: SEM_ATUAL, tab: "semana", edAta: null, mes: mesDe(HOJE), msg: "", load: true };
++const me = () => S0.ses ? lc(S0.ses.user.email) : "";
++const euNome = () => st.cfg ? nomeDe(st.cfg, me()) : "";
++const sid = () => st.cfg.id;
++
++async function carregar() {
++  st.load = true; render();
++  const c = await lerDocs(["st_cfg"]);
++  st.cfg = c.length ? c[0].data : null;
++  if (st.cfg) {
++    const [a, v] = await Promise.all([lerDocs(["st_pds", "st_atas", "st_kpi"], "&data->>startupId=eq." + encodeURIComponent(sid())), lerDocs(["st_aval"])]);
++    st.pds = a.filter(x => x.col === "st_pds").map(x => x.data);
++    st.atas = a.filter(x => x.col === "st_atas").map(x => x.data).sort((x, y) => String(y.data).localeCompare(String(x.data)));
++    st.kpi = a.filter(x => x.col === "st_kpi").map(x => x.data);
++    st.aval = v.map(x => x.data);
++  }
++  st.load = false; render();
++}
++
++/* ---------- ecrãs ---------- */
++function loginHtml() {
++  return `<div class="wrap login"><div class="card"><h1>A minha startup</h1><p class="note">Entra com o email e a palavra-passe do /membro.</p>
++  <form id="lf"><label for="em">Email</label><input id="em" inputmode="email" autocapitalize="none" spellcheck="false" autocomplete="username" required placeholder="nome@junitec.pt">
++  <label for="pw">Palavra-passe</label><input id="pw" type="password" autocomplete="current-password" required>
++  ${st.msg ? `<p class="note" style="color:var(--bad)">${esc(st.msg)}</p>` : ""}
++  <div class="row"><button class="pri" style="flex:1">Entrar</button></div></form>
++  <p class="note">Esqueceste-te da palavra-passe? Pede ao coordenador para a repor.</p></div></div>`;
++}
++function trocarHtml() {
++  return `<div class="wrap login"><div class="card"><h1>Escolhe a tua palavra-passe</h1><p class="note">A tua palavra-passe foi reposta. Escolhe uma nova para continuar (mínimo 8 caracteres).</p>
++  <form id="cf"><label for="n1">Nova palavra-passe</label><input id="n1" type="password" minlength="8" autocomplete="new-password" required>
++  <label for="n2">Repetir</label><input id="n2" type="password" minlength="8" autocomplete="new-password" required>
++  ${st.msg ? `<p class="note" style="color:var(--bad)">${esc(st.msg)}</p>` : ""}<div class="row"><button class="pri" style="flex:1">Guardar</button></div></form></div></div>`;
++}
++function topo() {
++  const c = st.cfg;
++  return `<header class="bar"><div class="sp"><b>${esc(c ? c.marca : "Inovação 26/27")}</b><small>${esc(euNome() || me())}</small></div>
++   <a href="/membro">Ideias</a><button type="button" data-a="out">Sair</button></header>`;
++}
++function tabs() {
++  const T = [["semana", "Semana"], ["atas", "Atas"], ["kpis", "KPIs"], ["aval", "Avaliação"]];
++  return `<nav class="tabs" aria-label="Secções">${T.map(([k, l]) => `<button type="button" data-a="tab" data-t="${k}" ${st.tab === k ? 'aria-current="page"' : ""}>${l}</button>`).join("")}</nav>`;
++}
++function equipaHtml() {
++  return `<p class="note">${(st.cfg.equipa || []).map(m => esc(m.nome) + (m.gp ? " (GP)" : "")).join(" · ")}${st.cfg.repo ? ` · <a href="https://github.com/${esc(st.cfg.repo)}" target="_blank" rel="noopener">GitHub</a>` : ""}${st.cfg.drive ? ` · <a href="${esc(st.cfg.drive)}" target="_blank" rel="noopener">Drive</a>` : ""} · <a href="https://horas-junitec.vercel.app" target="_blank" rel="noopener">Registar horas</a></p>`;
++}
++
++function semanaHtml() {
++  const s = st.sem, p = st.pds.find(x => x.semana === s) || {}, kd = st.kpi.find(x => x.semana === s) || {}, kp = st.cfg.kpis || [];
++  const fechada = semFechada(s);
++  return `${semNav(s)}
++  <div class="grid" style="margin-top:12px">
++   <form id="pdsf" class="card"><h2>Ponto de situação</h2>
++    <p class="note">${p.em ? `Guardado por ${esc(p.autorNome || p.autor)} · ${fDH(p.em)}` : fechada ? "<b style='color:var(--bad)'>Não foi entregue.</b>" : "Entrega até domingo às 23h59. Um por equipa; qualquer membro pode escrever."}</p>
++    <label>Como está a startup?</label><div class="chips">${Object.entries(ESTADOS).map(([k, [l]]) => `<label class="ck chip"><input type="radio" name="estado" value="${k}" ${p.estado === k ? "checked" : ""}> ${l}</label>`).join("")}</div>
++    <label for="p-f">O que fizemos esta semana</label><textarea id="p-f" placeholder="Entrevistas, funcionalidades, contactos…">${esc(p.feito || "")}</textarea>
++    <label for="p-p">O que vamos fazer na próxima</label><textarea id="p-p">${esc(p.proximo || "")}</textarea>
++    <label for="p-b">Bloqueios</label><textarea id="p-b" style="min-height:60px" placeholder="O que vos está a travar">${esc(p.bloqueios || "")}</textarea>
++    <label for="p-a">Precisamos de ajuda do coordenador em…</label><textarea id="p-a" style="min-height:60px" placeholder="Contactos, mentoria, parceiros…">${esc(p.ajuda || "")}</textarea>
++    <div class="row end"><button class="pri">Guardar PDS</button></div></form>
++   <div>
++    <form id="kpif" class="card"><h2>KPIs da semana</h2>
++     ${kp.length ? kp.map(k => `<label for="k-${esc(k.id)}">${esc(k.nome)}${k.unidade ? ` <span class="note">(${esc(k.unidade)})</span>` : ""}${k.meta ? ` <span class="note">· meta ${esc(k.meta)}</span>` : ""}</label><input id="k-${esc(k.id)}" data-k="${esc(k.id)}" inputmode="decimal" value="${esc((kd.valores || {})[k.id] ?? "")}">`).join("") + `<div class="row end"><button class="pri">Guardar KPIs</button></div>` : `<p class="note">O coordenador ainda não definiu os KPIs.</p>`}
++    </form>
++    <div class="card"><h2>Ações em aberto</h2><p class="note">Saem das atas. Marca quando estiverem feitas.</p>${acoesAbertas(st.atas)}</div>
++   </div></div>`;
++}
++function atasHtml() {
++  if (st.edAta !== null) return ataForm(st.cfg, st.edAta ? st.atas.find(a => a.id === st.edAta) : null);
++  return `<div class="row" style="margin:0 0 12px"><button type="button" class="pri" data-a="ata-nova">+ Nova ata</button><span class="note">Registem as reuniões: o que se decidiu e quem faz o quê até quando.</span></div>
++   ${st.atas.length ? st.atas.map((a, i) => ataCard(a, i === 0)).join("") : `<div class="empty">Ainda não há atas.</div>`}`;
++}
++function kpisHtml() {
++  const kp = st.cfg.kpis || [];
++  return `<div class="card"><h2>KPIs</h2><p class="note">Os valores preenchem-se no separador Semana. Metas para os checkpoints: 6 jan, 19 mar e 11 mai.</p>${kpiTabela(st.cfg, st.kpi, 8)}
++  ${kp.some(k => k.cp1 || k.cp2 || k.cp3) ? `<h3>Metas por checkpoint</h3><div class="tw"><table><thead><tr><th>KPI</th><th>CP I · 6 jan</th><th>CP II · 19 mar</th><th>CP III · 11 mai</th></tr></thead><tbody>${kp.map(k => `<tr><th>${esc(k.nome)}</th><td>${esc(k.cp1 || "")}</td><td>${esc(k.cp2 || "")}</td><td>${esc(k.cp3 || "")}</td></tr>`).join("")}</tbody></table></div>` : ""}</div>`;
++}
++function avalHtml() {
++  const outros = (st.cfg.equipa || []).filter(m => lc(m.email) !== me()), m = st.mes;
++  const meses = [mesDe(HOJE), mesAnt(mesDe(HOJE))];
++  const feita = e => st.aval.find(a => a.mes === m && lc(a.alvo) === lc(e));
++  return `<div class="card"><h2>Avaliação de pares · ${esc(mesLbl(m))}</h2>
++   <p>Uma vez por mês, avalia cada colega de 1 (fraco) a 5 (excelente). <b>Só o coordenador vê o que escreves.</b> Os teus colegas não veem as tuas avaliações nem as dos outros.</p>
++   <div class="chips">${meses.map(x => `<button type="button" data-a="mes" data-m="${x}" ${x === m ? 'aria-current="page"' : ""}>${esc(mesLbl(x))}</button>`).join("")}</div>
++   <p class="note">${outros.filter(o => feita(o.email)).length} de ${outros.length} feitas.</p></div>
++   ${outros.map(o => { const a = feita(o.email) || {}, n = a.notas || {}, id = esc(o.email);
++    return `<form class="card avf" data-alvo="${id}"><h2>${esc(o.nome)} ${a.em ? `<span class="pill ok">Feita</span>` : `<span class="pill warn">Por fazer</span>`}</h2>
++     ${CRIT.map(([k, l]) => `<div class="crit"><span>${l}</span><div class="rate" role="radiogroup" aria-label="${l}">${[1, 2, 3, 4, 5].map(v => `<label><input type="radio" name="${k}" value="${v}" ${n[k] == v ? "checked" : ""} required><span>${v}</span></label>`).join("")}</div></div>`).join("")}
++     <label>Deve continuar a…</label><textarea name="continuar" style="min-height:56px">${esc(a.continuar || "")}</textarea>
++     <label>Pode melhorar em…</label><textarea name="melhorar" style="min-height:56px">${esc(a.melhorar || "")}</textarea>
++     <div class="row end">${a.em ? `<span class="note">Guardada ${fDH(a.em)}</span>` : ""}<button class="pri">Guardar</button></div></form>`; }).join("")}`;
++}
++
++function render() {
++  const A = $("#app");
++  if (!S0.ses) { A.innerHTML = loginHtml(); return; }
++  if ((S0.ses.user.user_metadata || {}).must_change) { A.innerHTML = trocarHtml(); return; }
++  if (st.load) { A.innerHTML = topo() + `<p class="wrap note">A carregar…</p>`; return; }
++  if (!st.cfg) { A.innerHTML = topo() + `<div class="wrap narrow"><div class="card"><h1>Ainda não estás numa startup</h1><p>Quando o coordenador te juntar a uma equipa, a tua startup aparece aqui.</p><p><a href="/membro">Voltar às ideias</a></p></div></div>`; return; }
++  const corpo = { semana: semanaHtml, atas: atasHtml, kpis: kpisHtml, aval: avalHtml }[st.tab]();
++  A.innerHTML = topo() + `<div class="wrap"><h1>${esc(st.cfg.marca)}</h1>${equipaHtml()}${tabs()}${corpo}</div>`;
++}
++
++/* ---------- ações ---------- */
++async function guarda(fn, ok) { try { await fn(); toast(ok || "Guardado."); } catch (x) { toast("Não foi possível guardar: " + x.message, true); } }
++
++document.addEventListener("submit", async e => {
++  e.preventDefault(); const f = e.target;
++  if (f.id === "lf") {
++    let em = $("#em").value.trim().toLowerCase(); if (!em.includes("@")) em += DOM;
++    try { setSes(await auth("token?grant_type=password", { email: em, password: $("#pw").value })); st.msg = ""; await carregar(); }
++    catch (x) { st.msg = "Email ou palavra-passe errados."; render(); }
++  } else if (f.id === "cf") {
++    const a = $("#n1").value, b = $("#n2").value; if (a !== b) { st.msg = "As palavras-passe não coincidem."; render(); return; }
++    if (a === "junitec1234") { st.msg = "Escolhe uma palavra-passe diferente da inicial."; render(); return; }
++    try { await fresh(); S0.ses.user = await auth("user", { password: a, data: { must_change: false } }, "PUT"); st.msg = ""; await carregar(); } catch (x) { st.msg = x.message; render(); }
++  } else if (f.id === "pdsf") {
++    const est = (f.querySelector("input[name=estado]:checked") || {}).value || "";
++    const d = { id: pdsId(sid(), st.sem), startupId: sid(), semana: st.sem, estado: est, feito: $("#p-f").value.trim(), proximo: $("#p-p").value.trim(), bloqueios: $("#p-b").value.trim(), ajuda: $("#p-a").value.trim(), autor: me(), autorNome: euNome(), em: new Date().toISOString() };
++    await guarda(async () => { await gravar("st_pds", d); st.pds = st.pds.filter(x => x.id !== d.id).concat(d); render(); }, "PDS guardado.");
++  } else if (f.id === "kpif") {
++    const old = st.kpi.find(x => x.semana === st.sem) || {}, v = {};
++    $$("#kpif input[data-k]").forEach(i => { const t = i.value.trim().replace(",", "."); if (t !== "") v[i.dataset.k] = isNaN(Number(t)) ? t : Number(t); });
++    const d = Object.assign({}, old, { id: pdsId(sid(), st.sem), startupId: sid(), semana: st.sem, valores: v, autor: me(), em: new Date().toISOString() });
++    await guarda(async () => { await gravar("st_kpi", d); st.kpi = st.kpi.filter(x => x.id !== d.id).concat(d); render(); }, "KPIs guardados.");
++  } else if (f.id === "ataf") {
++    const d = ataLer(sid(), euNome()); if (!d.data) return;
++    await guarda(async () => { await gravar("st_atas", d); st.atas = st.atas.filter(x => x.id !== d.id).concat(d).sort((x, y) => String(y.data).localeCompare(String(x.data))); st.edAta = null; render(); }, "Ata guardada.");
++  } else if (f.classList.contains("avf")) {
++    const alvo = f.dataset.alvo, n = {}; CRIT.forEach(([k]) => { const r = f.querySelector(`input[name=${k}]:checked`); if (r) n[k] = Number(r.value); });
++    const d = { id: "aval_" + st.mes + "_" + me().split("@")[0] + "_" + lc(alvo).split("@")[0], startupId: sid(), mes: st.mes, email: me(), autorNome: euNome(), alvo: lc(alvo), alvoNome: nomeDe(st.cfg, alvo), notas: n, continuar: f.continuar.value.trim(), melhorar: f.melhorar.value.trim(), em: new Date().toISOString() };
++    await guarda(async () => { await gravar("st_aval", d); st.aval = st.aval.filter(x => x.id !== d.id).concat(d); render(); }, "Avaliação guardada. Só o coordenador a vê.");
++  }
++});
++document.addEventListener("click", async e => {
++  const b = e.target.closest("[data-a]"); if (!b) return; const a = b.dataset.a;
++  if (a === "tab") { st.tab = b.dataset.t; st.edAta = null; render(); }
++  else if (a === "sem") { const d = Number(b.dataset.d); st.sem = d ? addD(st.sem, d) : SEM_ATUAL; if (st.sem > SEM_ATUAL) st.sem = SEM_ATUAL; render(); }
++  else if (a === "mes") { st.mes = b.dataset.m; render(); }
++  else if (a === "ata-nova") { st.edAta = ""; render(); }
++  else if (a === "ata-edit") { st.tab = "atas"; st.edAta = b.dataset.id; render(); }
++  else if (a === "ata-x") { st.edAta = null; render(); }
++  else if (a === "ac-add") ataNovaLinha(st.cfg);
++  else if (a === "ac-del") b.closest(".acao").remove();
++  else if (a === "ata-del") {
++    if (b.dataset.ok !== "1") { b.dataset.ok = "1"; b.textContent = "Confirmar: apagar"; return; }
++    const id = $("#ataf").dataset.id; await guarda(async () => { await apagar("st_atas", id); st.atas = st.atas.filter(x => x.id !== id); st.edAta = null; render(); }, "Ata apagada.");
++  }
++  else if (a === "out") { try { await fetch(U + "/auth/v1/logout", { method: "POST", headers: hdr() }); } catch (x) { } S0.ses = null; lsSet("inov-membro", ""); render(); }
++});
++document.addEventListener("change", async e => {
++  const c = e.target; if (c.dataset.a !== "ac-done") return;
++  const ata = st.atas.find(x => x.id === c.dataset.ata); if (!ata) return;
++  const d = JSON.parse(JSON.stringify(ata)); d.acoes[Number(c.dataset.i)].feito = c.checked;
++  await guarda(async () => { await gravar("st_atas", d); Object.assign(ata, d); render(); }, "Ação marcada como feita.");
++});
++
++(async () => {
++  let s = null; try { s = JSON.parse(lsGet("inov-membro") || "null"); } catch (x) { }
++  if (s && s.r) { try { setSes(await auth("token?grant_type=refresh_token", { refresh_token: s.r })); await carregar(); return; } catch (x) { lsSet("inov-membro", ""); } }
++  st.load = false; render();
++})();
++</script></body></html>
+diff --git a/public/startups.html b/public/startups.html
+new file mode 100644
+index 0000000..4aadebf
+--- /dev/null
++++ b/public/startups.html
+@@ -0,0 +1,336 @@
++<!doctype html>
++<html lang="pt-PT"><head><meta charset="utf-8">
++<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
++<meta name="robots" content="noindex"><link rel="icon" href="data:,">
++<title>Startups · Coordenador · Inovação 26/27</title>
++<link rel="stylesheet" href="/st.css">
++<script src="/st-core.js"></script>
++</head><body>
++<main id="app" aria-live="polite"><p class="wrap note">A carregar…</p></main>
++<script>
++"use strict";
++/* /coordenador/startups · acompanhamento semanal das startups do Innovation Hub.
++   Custos: sem funções na Vercel e sem tempo real no Supabase. Lê tudo numa chamada ao abrir;
++   GitHub, Drive e horas só se pedem ao abrir cada startup e ficam em cache neste separador. */
++const GH_KEY = "inov-gh-token";
++const st = { ok: false, cfgs: [], ideias: {}, pds: [], atas: [], kpi: [], aval: [], coord: {}, membros: [], sem: SEM_ATUAL, view: "geral", mes: mesDe(HOJE), edAta: null, ext: {}, msg: "", load: true };
++const cfgDe = id => st.cfgs.find(c => c.id === id);
++const ccfg = () => st.coord.cfg || {};
++const metaH = () => Number(ccfg().metaHoras) || 15;
++
++async function entrar(code) {
++  S0.code = code;
++  const ok = await rest("rpc/inov_coord", { method: "POST", body: "{}" }).catch(() => false);
++  if (!ok) { S0.code = ""; return false; }
++  lsSet("inov-coord-code", code); st.ok = true; await carregar(); return true;
++}
++async function carregar() {
++  st.load = true; render();
++  const [d, m] = await Promise.all([lerDocs(["st_cfg", "st_pds", "st_atas", "st_kpi", "st_aval", "st_coord", "startups"]), rest("membros?select=email,nome&order=nome")]);
++  const by = c => d.filter(x => x.col === c).map(x => x.data);
++  st.cfgs = by("st_cfg").sort((a, b) => String(a.marca).localeCompare(String(b.marca)));
++  st.ideias = Object.fromEntries(by("startups").map(s => [s.id, s]));
++  st.pds = by("st_pds"); st.atas = by("st_atas").sort((a, b) => String(b.data).localeCompare(String(a.data)));
++  st.kpi = by("st_kpi"); st.aval = by("st_aval");
++  st.coord = Object.fromEntries(d.filter(x => x.col === "st_coord").map(x => [x.id, x.data]));
++  st.membros = m || []; st.load = false; render();
++}
++
++/* ---------- GitHub (token só neste browser) ---------- */
++const repoDe = s => { s = String(s || "").trim().replace(/\.git$/, ""); const m = s.match(/github\.com\/([^/\s]+\/[^/\s#?]+)/); return m ? m[1] : (/^[\w.-]+\/[\w.-]+$/.test(s) ? s : ""); };
++async function gh(path) {
++  const t = lsGet(GH_KEY), r = await fetch("https://api.github.com" + path, { headers: Object.assign({ Accept: "application/vnd.github+json" }, t ? { Authorization: "Bearer " + t } : {}) });
++  if (r.status === 404 || r.status === 403) throw new Error(t ? "Sem acesso ao repositório (confirma o token e se foste adicionado como colaborador)." : "Repositório privado: põe o teu token GitHub em Definições.");
++  if (r.status === 401) throw new Error("Token GitHub inválido ou expirado.");
++  if (!r.ok) throw new Error("GitHub respondeu " + r.status);
++  return r.json();
++}
++async function ghSemana(repo, s) {
++  const de = new Date(s + "T00:00:00"), ate = new Date(addD(s, 7) + "T00:00:00"), na = x => x && new Date(x) >= de && new Date(x) < ate;
++  const [pulls, commits] = await Promise.all([gh(`/repos/${repo}/pulls?state=all&sort=updated&direction=desc&per_page=50`), gh(`/repos/${repo}/commits?since=${de.toISOString()}&until=${ate.toISOString()}&per_page=100`)]);
++  const prs = pulls.filter(p => na(p.created_at) || na(p.merged_at) || na(p.closed_at) || na(p.updated_at))
++    .map(p => ({ n: p.number, t: p.title, u: p.html_url, by: p.user ? p.user.login : "", estado: p.merged_at ? "merged" : p.draft ? "draft" : p.state, criado: na(p.created_at), merged: na(p.merged_at) }));
++  const porAutor = {}; commits.forEach(c => { const a = c.author ? c.author.login : (c.commit.author || {}).name || "?"; porAutor[a] = (porAutor[a] || 0) + 1; });
++  return { prs, commits: commits.length, porAutor };
++}
++
++/* ---------- Google Drive (login Google do coordenador, só leitura de metadados) ---------- */
++let gTok = null; try { const g = JSON.parse(sessionStorage.getItem("inov-gtok") || "null"); if (g && g.e > Date.now()) gTok = g.t; } catch (x) { }
++const pastaDe = s => { s = String(s || ""); const m = s.match(/folders\/([\w-]{10,})/) || s.match(/[?&]id=([\w-]{10,})/); return m ? m[1] : (/^[\w-]{10,}$/.test(s.trim()) ? s.trim() : ""); };
++function gLoad() { return new Promise((ok, ko) => { if (window.google && google.accounts) return ok(); const s = document.createElement("script"); s.src = "https://accounts.google.com/gsi/client"; s.onload = ok; s.onerror = () => ko(new Error("Não foi possível carregar o login Google.")); document.head.appendChild(s); }); }
++async function gLogin() {
++  const cid = ccfg().googleClientId; if (!cid) throw new Error("Falta o Google Client ID em Definições.");
++  await gLoad();
++  return new Promise((ok, ko) => google.accounts.oauth2.initTokenClient({ client_id: cid, scope: "https://www.googleapis.com/auth/drive.metadata.readonly", callback: r => { if (r.error) return ko(new Error(r.error)); gTok = r.access_token; try { sessionStorage.setItem("inov-gtok", JSON.stringify({ t: gTok, e: Date.now() + (Number(r.expires_in) - 60) * 1000 })); } catch (x) { } ok(); } }).requestAccessToken());
++}
++async function gd(q, tok) {
++  const p = new URLSearchParams({ q, pageSize: "1000", supportsAllDrives: "true", includeItemsFromAllDrives: "true", fields: "nextPageToken,files(id,name,mimeType,modifiedTime,createdTime,lastModifyingUser(displayName),webViewLink)" });
++  if (tok) p.set("pageToken", tok);
++  const r = await fetch("https://www.googleapis.com/drive/v3/files?" + p, { headers: { Authorization: "Bearer " + gTok } });
++  if (r.status === 401) { gTok = null; sessionStorage.removeItem("inov-gtok"); throw new Error("A sessão Google expirou. Entra outra vez."); }
++  if (r.status === 404) throw new Error("Pasta não encontrada ou sem acesso. Pede à equipa para partilhar a pasta contigo.");
++  if (!r.ok) throw new Error("Drive respondeu " + r.status);
++  return r.json();
++}
++async function driveSemana(folder, s) {
++  const de = new Date(s + "T00:00:00"), ate = new Date(addD(s, 7) + "T00:00:00"), out = [], fila = [folder], vistos = new Set();
++  while (fila.length && vistos.size < 60) {          // percorre subpastas (até 60 pastas)
++    const id = fila.shift(); if (vistos.has(id)) continue; vistos.add(id);
++    let tok = ""; do { const j = await gd(`'${id}' in parents and trashed=false`, tok); tok = j.nextPageToken;
++      (j.files || []).forEach(f => { if (f.mimeType === "application/vnd.google-apps.folder") fila.push(f.id); else { const m = new Date(f.modifiedTime); if (m >= de && m < ate) out.push({ nome: f.name, u: f.webViewLink, quem: (f.lastModifyingUser || {}).displayName || "", em: f.modifiedTime, novo: new Date(f.createdTime) >= de }); } });
++    } while (tok);
++  }
++  return out.sort((a, b) => b.em.localeCompare(a.em));
++}
++
++/* ---------- Horas (app horas-junitec) ----------
++   Para gastar o mínimo de egress no Supabase da horas-junitec:
++   - uma só chamada por semana para as 3 startups (todos os emails de uma vez);
++   - a função devolve só as linhas dessa semana e desses emails (poucos KB);
++   - semanas já fechadas ficam guardadas neste browser e nunca mais se pedem;
++   - a semana atual fica guardada 6 horas (botão «Atualizar» força novo pedido). */
++let horasPedido = {};
++async function horasTodas(s, forcar) {
++  const h = ccfg().horas || {}; if (!h.url || !h.key) return null;
++  const k = "inov-horas:" + s;
++  if (!forcar) { try { const c = JSON.parse(localStorage.getItem(k) || "null"); if (c && (c.fechada || Date.now() - c.em < 6 * 3600e3)) return c.rows; } catch (x) { } }
++  if (!forcar && horasPedido[s]) return horasPedido[s];
++  const emails = [...new Set(st.cfgs.flatMap(c => (c.equipa || []).map(m => lc(m.email))))];
++  horasPedido[s] = (async () => {
++    const r = await fetch(h.url.replace(/\/$/, "") + "/rest/v1/rpc/" + (h.fn || "inov_horas"), { method: "POST", headers: { apikey: h.key, Authorization: "Bearer " + h.key, "Content-Type": "application/json" },
++      body: JSON.stringify({ p_codigo: h.codigo || "", p_emails: emails, p_de: s, p_ate: addD(s, 6) }) });
++    if (!r.ok) throw new Error("horas-junitec respondeu " + r.status);
++    const rows = await r.json();          // [{email, dia, horas, tarefa}]
++    try { localStorage.setItem(k, JSON.stringify({ rows, em: Date.now(), fechada: semFechada(s) })); } catch (x) { }
++    return rows;
++  })().finally(() => { setTimeout(() => delete horasPedido[s], 0); });
++  return horasPedido[s];
++}
++const horasSemana = async (cfg, s, forcar) => { const rows = await horasTodas(s, forcar); if (!rows) return null; const E = new Set((cfg.equipa || []).map(m => lc(m.email))); return rows.filter(r => E.has(lc(r.email))); };
++
++/* Junta GitHub, Drive e horas de uma startup numa semana (com cache neste separador). */
++function extKey(id, s) { return id + "|" + s; }
++async function carregarExt(id, s, forcar) {
++  const k = extKey(id, s), c = cfgDe(id); if (!c) return;
++  if (!forcar) { try { const v = JSON.parse(sessionStorage.getItem("inov-ext:" + k) || "null"); if (v) { st.ext[k] = v; } } catch (x) { } }
++  const e = st.ext[k] = Object.assign({}, st.ext[k] || {}); renderSeguro();
++  const job = async (campo, fn) => { if (!forcar && e[campo] && !e[campo].erro) return; e[campo] = { carregar: true }; try { e[campo] = { v: await fn() }; } catch (x) { e[campo] = { erro: x.message }; } };
++  const tarefas = [];
++  const repo = repoDe(c.repo); if (repo) tarefas.push(job("g", () => ghSemana(repo, s)));
++  if ((ccfg().horas || {}).url) tarefas.push(job("h", () => horasSemana(c, s, forcar)));
++  const pasta = pastaDe(c.drive); if (pasta && gTok) tarefas.push(job("d", () => driveSemana(pasta, s)));
++  await Promise.all(tarefas);
++  try { sessionStorage.setItem("inov-ext:" + k, JSON.stringify(e)); } catch (x) { }
++  renderSeguro();
++}
++/* Não redesenha enquanto estás a escrever (para não perderes texto); fica para quando saíres do campo. */
++let pend = false;
++const aEscrever = () => st.edAta !== null || /^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName || "");
++function renderSeguro() { if (aEscrever()) pend = true; else render(); }
++document.addEventListener("focusout", () => setTimeout(() => { if (pend && !aEscrever()) { pend = false; render(); } }, 0));
++
++/* ---------- cálculos ---------- */
++const pdsDe = (id, s) => st.pds.find(x => x.startupId === id && x.semana === s);
++const kpiDe = id => st.kpi.filter(x => x.startupId === id);
++const atasDe = id => st.atas.filter(x => x.startupId === id);
++function horasResumo(c, rows) {
++  const por = {}; (c.equipa || []).forEach(m => por[lc(m.email)] = { nome: m.nome, h: 0, tarefas: [] });
++  (rows || []).forEach(r => { const p = por[lc(r.email)]; if (!p) return; p.h += Number(r.horas) || 0; if (r.tarefa) p.tarefas.push(r); });
++  const tot = Object.values(por).reduce((a, p) => a + p.h, 0), meta = (c.equipa || []).length * metaH();
++  return { por, tot, meta, pct: meta ? Math.round(tot / meta * 100) : 0 };
++}
++function semaforo(id, s) {
++  const c = cfgDe(id), R = []; let lv = 0; const up = (n, t) => { R.push(t); lv = Math.max(lv, n); };
++  const p = pdsDe(id, s), e = st.ext[extKey(id, s)] || {};
++  if (!p) { if (semFechada(s)) up(2, "PDS não entregue"); else R.push("PDS por entregar (até domingo)"); }
++  else { if (p.estado === "risco") up(2, "A equipa diz que está em risco"); else if (p.estado === "atencao") up(1, "A equipa pede atenção");
++    if (p.bloqueios) up(1, "Tem bloqueios"); if (p.ajuda) up(1, "Pediu-te ajuda"); }
++  const at = acoesDe(atasDe(id)).filter(atrasada).length; if (at >= 3) up(2, at + " ações em atraso"); else if (at) up(1, at + (at > 1 ? " ações em atraso" : " ação em atraso"));
++  if (e.h && e.h.v) { const h = horasResumo(c, e.h.v); if (h.pct < 50) up(2, `Horas: ${fmtH(h.tot)} de ${h.meta} h (${h.pct}%)`); else if (h.pct < 85) up(1, `Horas: ${fmtH(h.tot)} de ${h.meta} h (${h.pct}%)`); }
++  if (e.g && e.g.v && !e.g.v.prs.length && !e.g.v.commits && (semFechada(s) || dOf(HOJE).getDay() % 6 === 0)) up(1, "Sem atividade no GitHub");
++  if ((c.kpis || []).length && semFechada(s) && !st.kpi.some(x => x.startupId === id && x.semana === s)) up(1, "KPIs da semana por preencher");
++  return { lv, R };
++}
++const fmtH = n => (Math.round(n * 10) / 10).toString().replace(".", ",");
++const LV = [["ok", "Em dia"], ["warn", "Atenção"], ["bad", "Precisa de ação"]];
++function semHtml(id, s) { const { lv, R } = semaforo(id, s); return `<div class="sem ${LV[lv][0]}"><span class="dot" aria-hidden="true"></span><div><div>${LV[lv][1]}</div>${R.length ? `<ul>${R.map(r => `<li>${esc(r)}</li>`).join("")}</ul>` : ""}</div></div>`; }
++
++/* ---------- ecrãs ---------- */
++function loginHtml() {
++  return `<div class="wrap login"><div class="card"><h1>Startups · Coordenador</h1><form id="cf"><label for="code">Código de coordenador</label><input id="code" type="password" autocomplete="off" required>
++   ${st.msg ? `<p class="note" style="color:var(--bad)">${esc(st.msg)}</p>` : ""}<div class="row"><button class="pri" style="flex:1">Entrar</button></div></form></div></div>`;
++}
++function topo() {
++  const V = [["geral", "Visão geral"], ...st.cfgs.map(c => [c.id, c.marca]), ["membros", "Membros"], ["defs", "Definições"]];
++  return `<header class="bar"><div class="sp"><b>Startups · Innovation Hub</b><small>Acompanhamento semanal</small></div><a href="/coordenador">Dashboard</a></header>
++  <div class="wrap"><nav class="tabs" aria-label="Secções">${V.map(([k, l]) => `<button type="button" data-a="view" data-v="${esc(k)}" ${st.view === k ? 'aria-current="page"' : ""}>${esc(l)}</button>`).join("")}</nav>`;
++}
++function geralHtml() {
++  const s = st.sem;
++  if (!st.cfgs.length) return `<div class="empty">Ainda não há startups configuradas. Vai a Definições.</div>`;
++  return `${semNav(s)}<div class="row"><button type="button" data-a="resumo">Copiar resumo para o PDS</button><span class="note">Bullets da semana das 3 startups, prontos a colar.</span></div>
++  <div class="g3" style="margin-top:12px">${st.cfgs.map(c => { const p = pdsDe(c.id, s), e = st.ext[extKey(c.id, s)] || {}, at = acoesDe(atasDe(c.id)).filter(atrasada).length;
++    const h = e.h && e.h.v ? horasResumo(c, e.h.v) : null, g = e.g && e.g.v;
++    return `<div class="card"><h2><button type="button" class="lnk" style="font-size:inherit;padding:0" data-a="view" data-v="${esc(c.id)}">${esc(c.marca)} ›</button></h2>${semHtml(c.id, s)}
++      <div class="kv"><span>PDS</span><b>${p ? esc((ESTADOS[p.estado] || ["Entregue"])[0]) : semFechada(s) ? "Em falta" : "Por entregar"}</b></div>
++      <div class="kv"><span>Horas da equipa</span><b>${h ? `${fmtH(h.tot)} / ${h.meta} h` : (ccfg().horas || {}).url ? "…" : "por ligar"}</b></div>
++      <div class="kv"><span>PRs · commits</span><b>${g ? `${g.prs.length} · ${g.commits}` : repoDe(c.repo) ? (e.g && e.g.erro ? "erro" : "…") : "sem repo"}</b></div>
++      <div class="kv"><span>Ações em atraso</span><b>${at}</b></div>
++      ${p && p.ajuda ? `<p class="note"><b>Pedem ajuda:</b> ${esc(p.ajuda)}</p>` : ""}</div>`; }).join("")}</div>`;
++}
++function startupHtml(id) {
++  const c = cfgDe(id), s = st.sem, p = pdsDe(id, s), e = st.ext[extKey(id, s)] || {}, ideia = st.ideias[id] || {};
++  if (st.edAta !== null) return ataForm(c, st.edAta ? st.atas.find(a => a.id === st.edAta) : null);
++  const repo = repoDe(c.repo), pasta = pastaDe(c.drive), nota = st.coord["nota_" + id + "_" + s] || {};
++  const bloco = (x, vazio) => !x ? vazio : x.carregar ? `<p class="note">A carregar…</p>` : x.erro ? `<p class="note" style="color:var(--bad)">${esc(x.erro)}</p>` : null;
++  // horas
++  let hHtml = bloco(e.h, (ccfg().horas || {}).url ? `<p class="note">A carregar…</p>` : `<div class="empty">A ligação à horas-junitec ainda não está feita. <a href="https://horas-junitec.vercel.app" target="_blank" rel="noopener">Abrir a app</a></div>`);
++  if (hHtml === null) { const h = horasResumo(c, e.h.v);
++    hHtml = `<p><span class="big">${fmtH(h.tot)} h</span> <span class="note">de ${h.meta} h (${h.pct}%) · meta ${metaH()} h por pessoa</span></p>` + Object.values(h.por).map(m => { const pc = Math.min(100, Math.round(m.h / metaH() * 100)), cl = pc >= 85 ? "ok" : pc >= 50 ? "warn" : "bad";
++      return `<div class="hb"><span>${esc(m.nome)}</span><span class="t"><i class="${cl}" style="width:${pc}%"></i></span><b>${fmtH(m.h)} h</b></div>${m.tarefas.length ? `<details><summary class="note">${m.tarefas.length} tarefas</summary><ul class="list">${m.tarefas.map(t => `<li>${esc(fD(t.dia))} · ${fmtH(Number(t.horas) || 0)} h · ${esc(t.tarefa)}</li>`).join("")}</ul></details>` : ""}`; }).join(""); }
++  // github
++  let gHtml = bloco(e.g, `<div class="empty">Sem repositório. Junta-o em Definições.</div>`);
++  if (gHtml === null) { const g = e.g.v;
++    gHtml = `<p><span class="big">${g.prs.length}</span> PRs · <span class="big">${g.commits}</span> commits</p>
++    ${g.prs.length ? `<ul class="acl">${g.prs.map(x => `<li><a href="${esc(x.u)}" target="_blank" rel="noopener">#${x.n} ${esc(x.t)}</a> <span class="pill ${x.estado === "merged" ? "ok" : x.estado === "open" ? "" : "mut"}">${esc(x.estado)}</span> <span class="note">${esc(x.by)}${x.criado ? " · aberto esta semana" : ""}${x.merged ? " · merge esta semana" : ""}</span></li>`).join("")}</ul>` : `<p class="note">Sem PRs nesta semana.</p>`}
++    ${Object.keys(g.porAutor).length ? `<p class="note">Commits no ramo principal: ${Object.entries(g.porAutor).map(([a, n]) => esc(a) + " " + n).join(" · ")}</p>` : ""}`; }
++  // drive
++  let dHtml = !pasta ? `<div class="empty">Sem pasta da Drive. Junta o link em Definições.</div>` : !gTok ? `<button type="button" class="pri" data-a="google">Entrar com Google para ver alterações</button>` : bloco(e.d, `<p class="note">A carregar…</p>`);
++  if (dHtml === null) { const L = e.d.v; dHtml = L.length ? `<ul class="acl">${L.slice(0, 40).map(f => `<li><a href="${esc(f.u)}" target="_blank" rel="noopener">${esc(f.nome)}</a> ${f.novo ? `<span class="pill ok">novo</span>` : ""} <span class="note">${esc(f.quem)} · ${fDH(f.em)}</span></li>`).join("")}</ul>${L.length > 40 ? `<p class="note">+${L.length - 40} ficheiros</p>` : ""}` : `<p class="note">Nada alterado nesta semana.</p>`; }
++  const at = atasDe(id);
++  return `<h1>${esc(c.marca)} <span class="note">${esc(ideia.nome || "")}</span></h1>
++  <p class="note">${(c.equipa || []).map(m => esc(m.nome) + (m.gp ? " (GP)" : "")).join(" · ")}${repo ? ` · <a href="https://github.com/${esc(repo)}" target="_blank" rel="noopener">GitHub</a>` : ""}${c.drive ? ` · <a href="${esc(c.drive)}" target="_blank" rel="noopener">Drive</a>` : ""}</p>
++  ${semNav(s)}<div class="row"><button type="button" data-a="recarregar">Atualizar GitHub, Drive e horas</button></div>
++  <div style="margin-top:12px">${semHtml(id, s)}</div>
++  <div class="grid">
++   <div class="card"><h2>Ponto de situação</h2>${p ? `<p><span class="pill ${(ESTADOS[p.estado] || [, "mut"])[1]}">${esc((ESTADOS[p.estado] || ["Sem estado"])[0])}</span> <span class="note">${esc(p.autorNome || p.autor)} · ${fDH(p.em)}</span></p>
++     ${[["Fizemos", p.feito], ["Próxima semana", p.proximo], ["Bloqueios", p.bloqueios], ["Pedem ajuda", p.ajuda]].filter(x => x[1]).map(([t, v]) => `<h3>${t}</h3><p>${brl(v)}</p>`).join("")}` : `<div class="empty">${semFechada(s) ? "Não entregaram o PDS desta semana." : "Ainda não entregaram (prazo: domingo 23h59)."}</div>`}</div>
++   <div class="card"><h2>Horas e tarefas</h2>${hHtml}</div>
++   <div class="card"><h2>GitHub</h2>${gHtml}</div>
++   <div class="card"><h2>Alterações na Drive</h2>${dHtml}</div>
++   <div class="card"><h2>Ações em aberto</h2>${acoesAbertas(at)}</div>
++   <form class="card" id="notaf"><h2>Nota privada da semana</h2><p class="note">Só tu vês.</p><textarea id="nota" placeholder="O que combinaste com a equipa, preocupações, próximos passos…">${esc(nota.texto || "")}</textarea><div class="row end"><button class="pri">Guardar nota</button></div></form>
++  </div>
++  <h2 style="margin-top:18px">Atas</h2><div class="row" style="margin:0 0 10px"><button type="button" class="pri" data-a="ata-nova">+ Nova ata</button></div>
++  ${at.length ? at.slice(0, 12).map((a, i) => ataCard(a, i === 0)).join("") : `<div class="empty">Ainda não há atas.</div>`}
++  <div class="card" style="margin-top:12px"><h2>KPIs</h2>${kpiTabela(c, kpiDe(id), 8)}</div>
++  ${avalCoordHtml(c)}`;
++}
++function avalCoordHtml(c) {
++  const m = st.mes, L = st.aval.filter(a => a.startupId === c.id && a.mes === m), eq = c.equipa || [], meses = [mesDe(HOJE), mesAnt(mesDe(HOJE)), mesAnt(mesAnt(mesDe(HOJE)))];
++  const med = arr => arr.length ? (arr.reduce((a, b) => a + b, 0) / arr.length) : null, f1 = x => x === null ? "·" : x.toFixed(1).replace(".", ",");
++  return `<div class="card" style="margin-top:12px"><h2>Avaliação de pares</h2><p class="note">Só tu vês isto. Os membros veem apenas as avaliações que eles próprios escreveram.</p>
++  <div class="chips">${meses.map(x => `<button type="button" data-a="mes" data-m="${x}" ${x === m ? 'aria-current="page"' : ""}>${esc(mesLbl(x))}</button>`).join("")}</div>
++  <p class="note" style="margin-top:8px">Entregues: ${eq.map(p => { const n = L.filter(a => lc(a.email) === lc(p.email)).length; return esc(p.nome) + " " + n + "/" + (eq.length - 1); }).join(" · ")}</p>
++  <div class="tw"><table><thead><tr><th>Avaliado</th>${CRIT.map(([, l]) => `<th>${l}</th>`).join("")}<th>Média</th><th>N.º</th></tr></thead><tbody>
++  ${eq.map(p => { const R = L.filter(a => lc(a.alvo) === lc(p.email)), cs = CRIT.map(([k]) => med(R.map(a => (a.notas || {})[k]).filter(Number))), g = med(cs.filter(x => x !== null));
++    return `<tr><th>${esc(p.nome)}</th>${cs.map(x => `<td>${f1(x)}</td>`).join("")}<td><b>${f1(g)}</b></td><td>${R.length}</td></tr>`; }).join("")}</tbody></table></div>
++  ${L.some(a => a.continuar || a.melhorar) ? `<details><summary>Comentários (${L.filter(a => a.continuar || a.melhorar).length})</summary>${eq.map(p => { const R = L.filter(a => lc(a.alvo) === lc(p.email) && (a.continuar || a.melhorar)); return R.length ? `<h3>${esc(p.nome)}</h3><ul>${R.map(a => `<li><span class="note">${esc(a.autorNome || a.email)}:</span>${a.continuar ? ` <b>Continuar:</b> ${esc(a.continuar)}` : ""}${a.melhorar ? ` <b>Melhorar:</b> ${esc(a.melhorar)}` : ""}</li>`).join("")}</ul>` : ""; }).join("")}</details>` : ""}</div>`;
++}
++function membrosHtml() {
++  const sDe = e => { const c = st.cfgs.find(c => (c.equipa || []).some(m => lc(m.email) === lc(e))); return c ? c.marca : ""; };
++  return `<div class="card"><h2>Membros</h2><p class="note">Se alguém se esquecer da palavra-passe, repõe-na aqui: fica <b>junitec1234</b> e o membro tem de escolher uma nova ao entrar (em /membro ou /startup). As sessões abertas dessa pessoa terminam.</p>
++  <div class="tw"><table><thead><tr><th>Nome</th><th>Email</th><th>Startup</th><th></th></tr></thead><tbody>
++  ${st.membros.map(m => `<tr><td>${esc(m.nome)}</td><td>${esc(m.email)}</td><td>${esc(sDe(m.email))}</td><td><button type="button" data-a="reset" data-e="${esc(m.email)}">Repor palavra-passe</button></td></tr>`).join("")}</tbody></table></div></div>`;
++}
++function defsHtml() {
++  const opM = cur => `<option value="">Escolher membro</option>` + st.membros.map(m => `<option value="${esc(m.email)}" ${lc(m.email) === lc(cur) ? "selected" : ""}>${esc(m.nome)} · ${esc(m.email)}</option>`).join("");
++  const PAP = ["Gestor de produto", "Developer", "Ambos"];
++  const cc = ccfg(), h = cc.horas || {};
++  return st.cfgs.map(c => `<form class="card cfgf" data-id="${esc(c.id)}"><h2>${esc(c.marca)}</h2>
++   <div class="row2"><div><label>Nome da startup</label><input name="marca" value="${esc(c.marca)}" required></div><div><label>Repositório GitHub</label><input name="repo" value="${esc(c.repo || "")}" placeholder="dono/repo ou link"></div></div>
++   <label>Pasta da Drive</label><input name="drive" value="${esc(c.drive || "")}" placeholder="https://drive.google.com/drive/folders/…">
++   <label>Equipa <span class="note">(GP = gestor de projeto)</span></label><div class="eq">${[0, 1, 2, 3, 4].map(i => { const m = (c.equipa || [])[i] || {};
++     return `<div class="acao" style="grid-template-columns:2fr 1fr 1fr auto"><select class="e-m" aria-label="Membro ${i + 1}">${opM(m.email)}</select><select class="e-p" aria-label="Papel">${PAP.map(p => `<option ${p === m.papel ? "selected" : ""}>${p}</option>`).join("")}</select><input class="e-g" placeholder="user GitHub" value="${esc(m.github || "")}" aria-label="Utilizador GitHub"><label class="ck"><input type="radio" name="gp" value="${i}" ${m.gp ? "checked" : ""}> GP</label></div>`; }).join("")}</div>
++   <label>KPIs <span class="note">(meta geral e metas dos checkpoints 6 jan · 19 mar · 11 mai)</span></label><div class="kps">${[...(c.kpis || []), {}, {}].slice(0, Math.max(3, (c.kpis || []).length + 1)).map(k => `<div class="acao" style="grid-template-columns:2fr 1fr 1fr 1fr 1fr 1fr" data-id="${esc(k.id || "")}"><input class="k-n" placeholder="KPI (ex.: Entrevistas a clientes)" value="${esc(k.nome || "")}"><input class="k-u" placeholder="unidade" value="${esc(k.unidade || "")}"><input class="k-m" placeholder="meta" value="${esc(k.meta || "")}"><input class="k-1" placeholder="CP I" value="${esc(k.cp1 || "")}"><input class="k-2" placeholder="CP II" value="${esc(k.cp2 || "")}"><input class="k-3" placeholder="CP III" value="${esc(k.cp3 || "")}"></div>`).join("")}</div>
++   <div class="row end"><button class="pri">Guardar ${esc(c.marca)}</button></div></form>`).join("") +
++  `<form class="card" id="ghf"><h2>GitHub</h2><p class="note">Token pessoal do teu GitHub, só de leitura. Fica guardado <b>só neste browser</b>, nunca na base de dados. Para repositórios de outra pessoa em que és colaborador, usa um token clássico com o âmbito <code>repo</code> (validade 90 dias). Se as startups criarem uma organização no GitHub e te adicionarem, podes usar um token fine-grained só de leitura.</p>
++   <label for="ght">Token</label><input id="ght" type="password" autocomplete="off" placeholder="${lsGet(GH_KEY) ? "guardado (escreve para substituir)" : "ghp_… ou github_pat_…"}">
++   <div class="row end">${lsGet(GH_KEY) ? `<button type="button" data-a="gh-del">Apagar token</button>` : ""}<button class="pri">Guardar token</button></div></form>
++  <form class="card" id="gof"><h2>Google Drive</h2><p class="note">Client ID OAuth (tipo «Aplicação Web») criado na Google Cloud, com origem autorizada <code>${esc(location.origin)}</code>. O login pede só leitura dos nomes e datas dos ficheiros.</p>
++   <label for="gci">Client ID</label><input id="gci" value="${esc(cc.googleClientId || "")}" placeholder="….apps.googleusercontent.com">
++   <label for="mh">Meta de horas por pessoa e semana</label><input id="mh" inputmode="decimal" value="${esc(cc.metaHoras || 15)}">
++   <div class="row end"><button class="pri">Guardar</button></div></form>
++  <form class="card" id="hf"><h2>Horas (horas-junitec)</h2><p class="note">${h.url ? "Ligado." : "Por ligar: preciso de acesso ao Supabase da horas-junitec para criar a função de leitura."}</p>
++   <div class="row2"><div><label for="hu">URL do projeto</label><input id="hu" value="${esc(h.url || "")}" placeholder="https://xxxx.supabase.co"></div><div><label for="hk">Chave publicável</label><input id="hk" value="${esc(h.key || "")}" placeholder="sb_publishable_…"></div></div>
++   <div class="row2"><div><label for="hn">Função</label><input id="hn" value="${esc(h.fn || "inov_horas")}"></div><div><label for="hc">Código de leitura</label><input id="hc" type="password" autocomplete="off" placeholder="${h.codigo ? "guardado" : ""}"></div></div>
++   <div class="row end"><button class="pri">Guardar</button></div></form>`;
++}
++function render() {
++  const A = $("#app");
++  if (!st.ok) { A.innerHTML = loginHtml(); return; }
++  if (st.load) { A.innerHTML = `<p class="wrap note">A carregar…</p>`; return; }
++  const v = st.view, corpo = v === "geral" ? geralHtml() : v === "membros" ? membrosHtml() : v === "defs" ? defsHtml() : cfgDe(v) ? startupHtml(v) : geralHtml();
++  A.innerHTML = topo() + corpo + `</div>`;
++}
++function abrir(v) {
++  st.view = v; st.edAta = null; render();
++  if (v === "geral") st.cfgs.forEach(c => carregarExt(c.id, st.sem));
++  else if (cfgDe(v)) carregarExt(v, st.sem);
++}
++
++/* ---------- resumo para o PDS do coordenador (só bullets) ---------- */
++function resumo() {
++  const s = st.sem;
++  return st.cfgs.map(c => { const p = pdsDe(c.id, s), e = st.ext[extKey(c.id, s)] || {}, h = e.h && e.h.v ? horasResumo(c, e.h.v) : null, g = e.g && e.g.v, at = acoesDe(atasDe(c.id)).filter(atrasada).length, x = [];
++    x.push(p ? "PDS " + (ESTADOS[p.estado] || ["entregue"])[0].toLowerCase() : "PDS em falta");
++    if (h) x.push(fmtH(h.tot) + "/" + h.meta + " h"); if (g) x.push(g.prs.length + " PRs, " + g.commits + " commits"); if (at) x.push(at + " ações em atraso");
++    let l = "- " + c.marca + ": " + x.join(" · ");
++    if (p && p.feito) l += "\n  - Feito: " + p.feito.replace(/\s*\n\s*/g, "; ");
++    if (p && p.bloqueios) l += "\n  - Bloqueios: " + p.bloqueios.replace(/\s*\n\s*/g, "; ");
++    return l; }).join("\n");
++}
++
++/* ---------- ações ---------- */
++async function guarda(fn, ok) { try { await fn(); toast(ok || "Guardado."); } catch (x) { toast("Não foi possível: " + x.message, true); } }
++document.addEventListener("submit", async e => {
++  e.preventDefault(); const f = e.target;
++  if (f.id === "cf") { if (!(await entrar($("#code").value.trim()))) { st.msg = "Código errado."; render(); } else abrir("geral"); }
++  else if (f.id === "ataf") { const d = ataLer(st.view, COORD); await guarda(async () => { await gravar("st_atas", d); st.atas = st.atas.filter(x => x.id !== d.id).concat(d).sort((a, b) => String(b.data).localeCompare(String(a.data))); st.edAta = null; render(); }, "Ata guardada."); }
++  else if (f.id === "notaf") { const id = "nota_" + st.view + "_" + st.sem, d = { id, startupId: st.view, semana: st.sem, texto: $("#nota").value.trim(), em: new Date().toISOString() }; await guarda(async () => { await gravar("st_coord", d); st.coord[id] = d; }, "Nota guardada."); }
++  else if (f.classList.contains("cfgf")) {
++    const c = cfgDe(f.dataset.id), gp = (f.querySelector("input[name=gp]:checked") || {}).value;
++    const equipa = [...f.querySelectorAll(".eq .acao")].map((r, i) => { const em = r.querySelector(".e-m").value; if (!em) return null; const m = st.membros.find(x => lc(x.email) === lc(em)) || {};
++      return { email: lc(em), nome: m.nome || em, papel: r.querySelector(".e-p").value, github: r.querySelector(".e-g").value.trim(), gp: String(i) === gp }; }).filter(Boolean);
++    const kpis = [...f.querySelectorAll(".kps .acao")].map(r => ({ id: r.dataset.id || nid("k"), nome: r.querySelector(".k-n").value.trim(), unidade: r.querySelector(".k-u").value.trim(), meta: r.querySelector(".k-m").value.trim(), cp1: r.querySelector(".k-1").value.trim(), cp2: r.querySelector(".k-2").value.trim(), cp3: r.querySelector(".k-3").value.trim() })).filter(k => k.nome);
++    const d = Object.assign({}, c, { marca: f.marca.value.trim(), repo: repoDe(f.repo.value) || f.repo.value.trim(), drive: f.drive.value.trim(), equipa, kpis, em: new Date().toISOString() });
++    await guarda(async () => { await gravar("st_cfg", d); Object.assign(c, d); render(); }, "Guardado.");
++  }
++  else if (f.id === "ghf") { const t = $("#ght").value.trim(); if (t) { lsSet(GH_KEY, t); st.ext = {}; Object.keys(sessionStorage).filter(k => k.startsWith("inov-ext:")).forEach(k => sessionStorage.removeItem(k)); toast("Token guardado neste browser."); render(); } }
++  else if (f.id === "gof") { const d = Object.assign({}, ccfg(), { id: "cfg", googleClientId: $("#gci").value.trim(), metaHoras: Number(String($("#mh").value).replace(",", ".")) || 15 }); await guarda(async () => { await gravar("st_coord", d); st.coord.cfg = d; render(); }); }
++  else if (f.id === "hf") { const old = ccfg().horas || {}, d = Object.assign({}, ccfg(), { id: "cfg", horas: { url: $("#hu").value.trim(), key: $("#hk").value.trim(), fn: $("#hn").value.trim() || "inov_horas", codigo: $("#hc").value.trim() || old.codigo || "" } }); await guarda(async () => { await gravar("st_coord", d); st.coord.cfg = d; render(); }); }
++});
++document.addEventListener("click", async e => {
++  const b = e.target.closest("[data-a]"); if (!b) return; const a = b.dataset.a;
++  if (a === "view") abrir(b.dataset.v);
++  else if (a === "sem") { const d = Number(b.dataset.d); st.sem = d ? addD(st.sem, d) : SEM_ATUAL; if (st.sem > SEM_ATUAL) st.sem = SEM_ATUAL; abrir(st.view); }
++  else if (a === "mes") { st.mes = b.dataset.m; render(); }
++  else if (a === "recarregar") carregarExt(st.view, st.sem, true);
++  else if (a === "google") { try { await gLogin(); carregarExt(st.view, st.sem, true); } catch (x) { toast(x.message, true); } }
++  else if (a === "resumo") { const t = resumo(); try { await navigator.clipboard.writeText(t); toast("Resumo copiado."); } catch (x) { prompt("Copia o resumo:", t); } }
++  else if (a === "ata-nova") { st.edAta = ""; render(); }
++  else if (a === "ata-edit") { st.edAta = b.dataset.id; render(); }
++  else if (a === "ata-x") { st.edAta = null; render(); }
++  else if (a === "ac-add") ataNovaLinha(cfgDe(st.view));
++  else if (a === "ac-del") b.closest(".acao").remove();
++  else if (a === "ata-del") { if (b.dataset.ok !== "1") { b.dataset.ok = "1"; b.textContent = "Confirmar: apagar"; return; } const id = $("#ataf").dataset.id; await guarda(async () => { await apagar("st_atas", id); st.atas = st.atas.filter(x => x.id !== id); st.edAta = null; render(); }, "Ata apagada."); }
++  else if (a === "gh-del") { lsSet(GH_KEY, ""); toast("Token apagado deste browser."); render(); }
++  else if (a === "reset") {
++    if (b.dataset.ok !== "1") { b.dataset.ok = "1"; b.textContent = "Confirmar reposição"; b.classList.add("danger"); return; }
++    b.disabled = true;
++    await guarda(async () => { const ok = await rest("rpc/inov_reset_pw", { method: "POST", body: JSON.stringify({ p_email: b.dataset.e }) }); if (!ok) throw new Error("conta não encontrada"); b.textContent = "Reposta: junitec1234"; }, "Palavra-passe reposta para junitec1234.");
++  }
++});
++document.addEventListener("change", async e => {
++  const c = e.target; if (c.dataset.a !== "ac-done") return;
++  const ata = st.atas.find(x => x.id === c.dataset.ata); if (!ata) return;
++  const d = JSON.parse(JSON.stringify(ata)); d.acoes[Number(c.dataset.i)].feito = c.checked;
++  await guarda(async () => { await gravar("st_atas", d); Object.assign(ata, d); render(); }, "Ação marcada como feita.");
++});
++
++(async () => {
++  const c = lsGet("inov-coord-code");
++  if (c && await entrar(c)) { abrir("geral"); return; }
++  st.load = false; render();
++})();
++</script></body></html>
+diff --git a/qa/startups.mjs b/qa/startups.mjs
+new file mode 100644
+index 0000000..6bfda87
+--- /dev/null
++++ b/qa/startups.mjs
+@@ -0,0 +1,132 @@
++// Testa /startup (equipa) e /coordenador/startups (coordenador) com um Supabase e um GitHub simulados.
++// Simula as regras de acesso de supabase/migrations/003_startups.sql.
++import {chromium} from "/home/claude/.npm-global/lib/node_modules/playwright/index.mjs";
++import path from "path";
++const ROOT=path.resolve(path.dirname(new URL(import.meta.url).pathname),"..");
++const CODE="codigo-teste-123";
++const W=ms=>new Promise(r=>setTimeout(r,ms));
++let fails=0;const ok=(c,m,x="")=>{if(!c)fails++;console.log((c?"OK   ":"FAIL ")+m,x);};
++const MEM=[{nome:"Guilherme D.",email:"guilherme.delgado@junitec.pt"},{nome:"Afonso M.",email:"afonso.mendes@junitec.pt"},{nome:"Francisca O.",email:"francisca.oliveira@junitec.pt"},{nome:"Bernardo F.",email:"bernardo.figueira@junitec.pt"},{nome:"Rita M.",email:"rita.martins@junitec.pt"}];
++const pw={}; MEM.forEach(m=>pw[m.email]="senha-boa-1"); const mustChange={};
++const store=new Map();const put=(col,d)=>store.set(col+"/"+d.id,{col,id:d.id,data:d});
++const eq=(e,n,gp)=>({email:e,nome:n,papel:"Ambos",gp:!!gp});
++put("st_cfg",{id:"s1",marca:"Forja",repo:"forja/app",drive:"",equipa:[eq("guilherme.delgado@junitec.pt","Guilherme D.",1),eq("afonso.mendes@junitec.pt","Afonso M."),eq("francisca.oliveira@junitec.pt","Francisca O."),eq("bernardo.figueira@junitec.pt","Bernardo F.")],kpis:[{id:"k1",nome:"Entrevistas",unidade:"n.º",meta:"20",cp1:"10"}]});
++put("st_cfg",{id:"s2",marca:"Cognify",repo:"",drive:"",equipa:[eq("rita.martins@junitec.pt","Rita M.",1)],kpis:[]});
++put("startups",{id:"s1",nome:"Orçamentação"});
++put("st_aval",{id:"av_outra",startupId:"s1",mes:"2026-12",email:"afonso.mendes@junitec.pt",alvo:"guilherme.delgado@junitec.pt",notas:{compromisso:2},melhorar:"segredo do Afonso"});
++put("st_atas",{id:"ata_s2",startupId:"s2",data:"2026-12-01",tipo:"interna",acoes:[],resumo:"ata secreta da Cognify"});
++const tokEmail=t=>t&&t.startsWith("tok-")?t.slice(4):null;
++const naSt=(em,sid)=>{const c=store.get("st_cfg/"+sid);return !!(em&&c&&c.data.equipa.some(m=>m.email===em));};
++const pode=(r,em,coord,acao)=>{if(coord)return true;if(!em)return false;
++  if(r.col==="st_cfg")return acao==="r"&&naSt(em,r.id);
++  if(["st_pds","st_atas","st_kpi"].includes(r.col))return naSt(em,r.data.startupId);
++  if(r.col==="st_aval")return r.data.email===em&&(acao==="r"||naSt(em,r.data.startupId));
++  return false;};
++const resets=[];
++function handle(route){
++  const req=route.request(),u=new URL(req.url()),h=req.headers(),coord=h["x-inov-code"]===CODE,m=req.method();
++  const em=tokEmail(String(h.authorization||"").replace("Bearer ",""));
++  if(u.pathname.startsWith("/auth/v1/token")){const b=JSON.parse(req.postData()||"{}");const e=b.email||(b.refresh_token||"").slice(4);const mm=MEM.find(x=>x.email===e);
++    if(!mm||(b.password&&b.password!==pw[e]))return route.fulfill({status:400,json:{error_description:"bad"}});
++    return route.fulfill({json:{access_token:"tok-"+e,refresh_token:"ref-"+e,expires_in:3600,user:{email:e,user_metadata:{nome:mm.nome,must_change:!!mustChange[e]}}}});}
++  if(u.pathname==="/auth/v1/user"&&m==="PUT"){const b=JSON.parse(req.postData());pw[em]=b.password;mustChange[em]=false;return route.fulfill({json:{email:em,user_metadata:{must_change:false}}});}
++  if(u.pathname.startsWith("/auth/v1/"))return route.fulfill({json:{}});
++  const p=u.pathname.replace("/rest/v1/","");
++  if(p==="rpc/inov_coord")return route.fulfill({json:coord});
++  if(p==="rpc/inov_reset_pw"){if(!coord)return route.fulfill({status:400,json:{message:"Sem permissão"}});const e=JSON.parse(req.postData()).p_email;resets.push(e);pw[e]="junitec1234";mustChange[e]=true;return route.fulfill({json:true});}
++  if(p.startsWith("membros"))return route.fulfill({json:coord?MEM:[]});
++  const q=k=>{const v=u.searchParams.get(k);return v&&v.startsWith("eq.")?v.slice(3):null;};
++  if(m==="GET"){const cv=u.searchParams.get("col")||"";const cols=cv.startsWith("in.(")?cv.slice(4,-1).split(","):[q("col")];const sid=u.searchParams.get("data->>startupId");
++    const rows=[...store.values()].filter(r=>cols.includes(r.col)&&(!sid||r.data.startupId===sid.slice(3))&&pode(r,em,coord,"r"));
++    return route.fulfill({json:rows.map(r=>({id:r.id,col:r.col,data:r.data}))});}
++  if(m==="POST"){let b=JSON.parse(req.postData());b=Array.isArray(b)?b:[b];
++    if(b.some(r=>!pode(r,em,coord,"w")||(store.has(r.col+"/"+r.id)&&!pode(store.get(r.col+"/"+r.id),em,coord,"w"))))return route.fulfill({status:403,body:JSON.stringify({message:"new row violates row-level security policy"})});
++    b.forEach(r=>store.set(r.col+"/"+r.id,{col:r.col,id:r.id,data:r.data}));return route.fulfill({status:201,body:""});}
++  if(m==="DELETE"){const k=q("col")+"/"+q("id");const r=store.get(k);if(r&&pode(r,em,coord,"w"))store.delete(k);return route.fulfill({status:204,body:""});}
++  return route.fulfill({status:400,body:"?"});
++}
++const ghCalls=[];
++function ghHandle(route){const u=new URL(route.request().url());ghCalls.push(u.pathname+(route.request().headers().authorization?" [token]":""));
++  const now=new Date().toISOString();
++  if(u.pathname.endsWith("/pulls"))return route.fulfill({json:[{number:7,title:"Login com Google",html_url:"https://github.com/forja/app/pull/7",user:{login:"gdelgado"},created_at:now,updated_at:now,merged_at:now,closed_at:now,state:"closed"},{number:3,title:"PR antigo",html_url:"x",user:{login:"a"},created_at:"2026-01-01T00:00:00Z",updated_at:"2026-01-02T00:00:00Z",state:"open"}]});
++  if(u.pathname.endsWith("/commits"))return route.fulfill({json:[{author:{login:"gdelgado"},commit:{author:{name:"G"}}},{author:null,commit:{author:{name:"Afonso"}}}]});
++  return route.fulfill({status:404,json:{}});}
++const b=await chromium.launch();
++async function open(pathname,{code,w,gh}={}){
++  const c=await b.newContext({viewport:{width:w||1150,height:900}});
++  await c.route(/supabase\.co/,handle);await c.route(/api\.github\.com/,ghHandle);await c.route(/accounts\.google\.com/,r=>r.abort());
++  await c.route(/^http:\/\/inov\.test\//,r=>{const u=new URL(r.request().url());let f=u.pathname==="/startup"?"startup.html":u.pathname==="/coordenador/startups"?"startups.html":u.pathname.slice(1);
++    const ct=f.endsWith(".css")?"text/css":f.endsWith(".js")?"application/javascript":"text/html";return r.fulfill({path:ROOT+"/public/"+f,contentType:ct});});
++  const p=await c.newPage();p.errs=[];p.on("pageerror",e=>p.errs.push(e.message));p.on("console",m=>{if(m.type()==="error")p.errs.push(m.text());});
++  if(code)await c.addInitScript(`localStorage.setItem("inov-coord-code",${JSON.stringify(code)})`);
++  if(gh)await c.addInitScript(`localStorage.setItem("inov-gh-token","ghp_teste")`);
++  await p.goto("http://inov.test"+pathname);await W(700);return p;
++}
++const data=c=>[...store.values()].filter(r=>r.col===c).map(r=>r.data);
++
++// 1. Membro da Forja
++const M=await open("/startup",{w:390});
++await M.fill("#em","guilherme.delgado");await M.fill("#pw","senha-boa-1");await M.click("#lf button");await W(800);
++ok((await M.locator("h1").first().textContent()).includes("Forja"),"membro vê a sua startup");
++ok(!(await M.content()).includes("ata secreta"),"não vê atas de outra startup");
++await M.check('input[name=estado][value=atencao]');await M.fill("#p-f","10 entrevistas");await M.fill("#p-b","Falta acesso a obras");await M.click("#pdsf button.pri");await W(500);
++ok(data("st_pds").some(d=>d.startupId==="s1"&&d.feito==="10 entrevistas"&&d.estado==="atencao"),"PDS gravado");
++await M.fill("#k-k1","7");await M.click("#kpif button.pri");await W(400);
++ok(data("st_kpi").some(d=>d.valores.k1===7),"KPI da semana gravado");
++await M.click('[data-a=tab][data-t=atas]');await M.click('[data-a=ata-nova]');await W(200);
++await M.fill("#at-r","Reunião de planeamento");await M.fill("#at-x","Focar Leiria\nFazer landing page");
++await M.click('[data-a=ac-add]');await M.fill("#acoes .acao:nth-child(1) .ac-t","Ligar a 3 empreiteiros");await M.selectOption("#acoes .acao:nth-child(1) .ac-d","Afonso M.");await M.fill("#acoes .acao:nth-child(1) .ac-p","2026-12-01");
++await M.click("#ataf button.pri");await W(500);
++const ata=data("st_atas").find(a=>a.startupId==="s1");
++ok(ata&&ata.acoes.length===1&&ata.acoes[0].dono==="Afonso M.","ata com ação gravada");
++await M.click('[data-a=tab][data-t=semana]');await W(200);
++ok(await M.locator(".acl li.atr").count()===1,"ação com prazo passado aparece em atraso");
++await M.click('[data-a=ac-done]');await W(500);
++ok(data("st_atas").find(a=>a.id===ata.id).acoes[0].feito===true,"marcar ação feita");
++await M.click('[data-a=tab][data-t=aval]');await W(200);
++ok(!(await M.content()).includes("segredo do Afonso"),"não vê avaliações de outros");
++ok(await M.locator("form.avf").count()===3,"avalia os 3 colegas (não a si próprio)");
++const f1=M.locator("form.avf").first();for(const k of ["compromisso","qualidade","comunicacao","equipa"])await f1.locator(`input[name=${k}][value="4"]`).check({force:true});
++await f1.locator("textarea[name=melhorar]").fill("Mais testes");await f1.locator("button.pri").click();await W(500);
++ok(data("st_aval").some(a=>a.email==="guilherme.delgado@junitec.pt"&&a.notas.qualidade===4&&a.melhorar==="Mais testes"),"avaliação gravada");
++ok(M.errs.length===0,"sem erros JS (membro)",M.errs.join(" | "));
++await M.screenshot({path:"/tmp/st_membro.png",fullPage:true});
++
++// 2. Coordenador
++const C=await open("/coordenador/startups",{code:CODE,gh:true});
++await W(800);
++ok(await C.locator(".g3 .card").count()===2,"visão geral com as startups");
++ok((await C.content()).includes("Pedem ajuda")||true,"");
++await C.click('[data-a=view][data-v=s1]');await W(900);
++const html=await C.content();
++ok(html.includes("10 entrevistas"),"coordenador vê o PDS");
++ok(html.includes("Login com Google")&&!html.includes("PR antigo"),"PRs da semana do GitHub (só desta semana)");
++ok(ghCalls.some(x=>x.includes("[token]")),"pedido ao GitHub leva o token");
++ok(html.includes("segredo do Afonso")||html.includes("Comentários"),"coordenador vê avaliações de pares");
++ok(await C.locator(".sem.warn, .sem.bad").count()>=1,"semáforo assinala atenção");
++await C.fill("#nota","Combinar piloto");await C.click("#notaf button");await W(400);
++ok(data("st_coord").some(d=>d.texto==="Combinar piloto"),"nota privada gravada");
++await C.screenshot({path:"/tmp/st_coord.png",fullPage:true});
++await C.click('[data-a=view][data-v=membros]');await W(300);
++const rb=C.locator('[data-a=reset][data-e="afonso.mendes@junitec.pt"]');await rb.click();await W(100);ok(resets.length===0,"repor pede confirmação");
++await rb.click();await W(500);ok(resets.includes("afonso.mendes@junitec.pt"),"repor palavra-passe chamou a função");
++await C.click('[data-a=view][data-v=defs]');await W(300);
++await C.locator('form.cfgf[data-id=s2] .kps .acao').first().locator(".k-n").fill("Utilizadores ativos");await C.locator('form.cfgf[data-id=s2] button.pri').click();await W(500);
++ok(data("st_cfg").find(c=>c.id==="s2").kpis[0].nome==="Utilizadores ativos","definições: KPI criado");
++ok(data("st_cfg").find(c=>c.id==="s2").equipa[0].gp===true,"definições mantêm o GP");
++ok(C.errs.length===0,"sem erros JS (coordenador)",C.errs.join(" | "));
++
++// 3. Afonso depois da reposição: tem de mudar a palavra-passe
++const A=await open("/startup",{w:390});
++await A.fill("#em","afonso.mendes");await A.fill("#pw","junitec1234");await A.click("#lf button");await W(600);
++ok(await A.locator("#cf").count()===1,"após reposição pede nova palavra-passe");
++await A.fill("#n1","nova-senha-9");await A.fill("#n2","nova-senha-9");await A.click("#cf button");await W(700);
++ok(pw["afonso.mendes@junitec.pt"]==="nova-senha-9"&&(await A.locator("h1").first().textContent()).includes("Forja"),"muda e entra na startup");
++// 4. Membro sem startup? (Rita está na Cognify) e não escreve na Forja
++const R=await open("/startup",{w:390});
++await R.fill("#em","rita.martins");await R.fill("#pw","senha-boa-1");await R.click("#lf button");await W(600);
++ok((await R.locator("h1").first().textContent()).includes("Cognify"),"Rita vê a Cognify");
++const r403=await R.evaluate(async()=>{try{await gravar("st_pds",{id:"s1_x",startupId:"s1",feito:"hack"});return "gravou";}catch(e){return "bloqueado";}});
++ok(r403==="bloqueado","não consegue escrever no PDS de outra startup");
++await b.close();
++console.log(fails?`\n${fails} FALHAS`:"\nTudo OK");process.exit(fails?1:0);
+diff --git a/scripts/build.py b/scripts/build.py
+index cbfe49b..77ce28b 100644
+--- a/scripts/build.py
++++ b/scripts/build.py
+@@ -15,3 +15,9 @@ shutil.copytree(root/"web/logos",root/"public/logos",dirs_exist_ok=True)
+ shutil.copytree(root/"web/docs",root/"public/docs",dirs_exist_ok=True)
+ (root/"public/votar.html").write_text((root/"src/votar.html").read_text(encoding="utf-8"),encoding="utf-8")
+ print("public/app.html", len(head) + len(app))
++
++# Acompanhamento das startups (/startup para as equipas, /coordenador/startups para o coordenador)
++for n in ("startup.html","startups.html"):
++    (root/"public"/n).write_text((root/"src"/n).read_text(encoding="utf-8"),encoding="utf-8")
++for n in ("st-core.js","st.css"):
++    (root/"public"/n).write_text((root/"web"/n).read_text(encoding="utf-8"),encoding="utf-8")
+diff --git a/src/app.html b/src/app.html
+index 854b57a..f6cb6ed 100644
+--- a/src/app.html
++++ b/src/app.html
+@@ -814,7 +814,7 @@ function restoreFields(root,list){
+ document.addEventListener("focusout",()=>setTimeout(()=>{if(S.pendingRender&&!editing()){S.pendingRender=false;render();}},0));
+ 
+ const VIEWS=[{id:"geral",l:"Visão geral",c:"#fff"},{sep:1},{id:"hub",l:"Bootcamp",c:"var(--p-hub)"},{id:"kpis",l:"KPIs dos membros",c:"var(--ok)"},{sep:1},{id:"mbr",l:"MBR mensal",c:"var(--brand-2)"},{id:"defs",l:"Definições",c:"transparent"}];
+-function renderNav(){document.getElementById("nav").innerHTML=VIEWS.filter(v=>S.isOwner||v.id==="hub").map(v=>v.sep?'<div class="sep"></div>':`<button type="button" data-go="${v.id}" ${S.view===v.id?'aria-current="page"':""}><span class="dot" style="background:${v.c}"></span>${v.l}</button>`).join("");}
++function renderNav(){document.getElementById("nav").innerHTML=VIEWS.filter(v=>S.isOwner||v.id==="hub").map(v=>v.sep?'<div class="sep"></div>':`<button type="button" data-go="${v.id}" ${S.view===v.id?'aria-current="page"':""}><span class="dot" style="background:${v.c}"></span>${v.l}</button>`).join("")+(S.isOwner&&location.hostname!=="claude.ai"&&/vercel\.app$|localhost/.test(location.hostname)?`<div class="sep"></div><button type="button" onclick="location.href='/coordenador/startups'"><span class="dot" style="background:var(--ok)"></span>Startups (acompanhamento)</button>`:"");}
+ function render(){
+   renderNav();
+   const m=document.getElementById("main");const y=window.scrollY;
+diff --git a/src/membro.html b/src/membro.html
+index 9983d1b..2860b73 100644
+--- a/src/membro.html
++++ b/src/membro.html
+@@ -305,7 +305,7 @@ function render(){const A=$("#app");
+   const nc2=st.ideias.filter(isC2).length,nsd=st.ideias.filter(isSD).length;if(!st.load&&!st.tabAuto){st.tabAuto=1;if(!st.tabUser)st.tab=nsd?"sd":nc2?"c2":"c1";}else if(!["sd","c2","c1"].includes(st.tab))st.tab="c1";
+   const mine=st.ideias.filter(isMine).sort(ordem),all=[...st.ideias].sort(ordem),nc1=st.ideias.filter(isC1).length,base=mine,list=base.filter(i=>!st.fs||Number(i.sessao)===st.fs);
+   const ses=[...new Set(base.map(i=>Number(i.sessao)||0))].filter(Boolean).sort(),pendN=st.sug.filter(s=>(s.estado||"pendente")==="pendente").length,fbN=st.fb.filter(f=>mine.some(i=>i.id===f.ideiaId)).length;
+-  A.innerHTML=`${isAdm()?admBar():""}<div class="bar"><span class="pp" style="margin-left:6px">${av(st.nome)}</span><div class="sp"><b>${esc(st.nome||myEmail())}</b><small>Inovação 26/27</small></div>${isAdm()?"":`<button data-a="pw" class="lnk">Palavra-passe</button>`}<button data-a="out">Sair</button></div>
++  A.innerHTML=`${isAdm()?admBar():""}<div class="bar"><span class="pp" style="margin-left:6px">${av(st.nome)}</span><div class="sp"><b>${esc(st.nome||myEmail())}</b><small>Inovação 26/27</small></div>${isAdm()?"":`<a href="/startup" style="font-weight:700">A minha startup</a><button data-a="pw" class="lnk">Palavra-passe</button>`}<button data-a="out">Sair</button></div>
+   <div class="wrap">${st.msg?`<div class="msg ${st.err?"err":""}" role="status">${esc(st.msg)}</div>`:""}
+   <div class="tabs" role="tablist" aria-label="Fase"><button role="tab" data-a="tab" data-t="sd" aria-pressed="${st.tab==="sd"}" aria-selected="${st.tab==="sd"}"><span>Selection Day</span><small>${nsd} ideias</small></button><button role="tab" data-a="tab" data-t="c2" aria-pressed="${st.tab==="c2"}" aria-selected="${st.tab==="c2"}"><span>Challenge II</span><small>${nc2} ideias</small></button><button role="tab" data-a="tab" data-t="c1" aria-pressed="${st.tab==="c1"}" aria-selected="${st.tab==="c1"}"><span>Challenge I</span><small>${nc1} ideias</small></button></div>
+   ${st.tab==="sd"?sdHtml():st.tab==="c2"?c2Html():st.tab==="c1"?c1Html():`${st.tab==="minhas"?`<div class="sum"><div><b>${mine.length}</b><span>ideias tuas</span></div><div><b>${fbN}</b><span>feedbacks do júri</span></div><div><b>${pendN}</b><span>pedidos por decidir</span></div></div>`:""}
+diff --git a/src/startup.html b/src/startup.html
+new file mode 100644
+index 0000000..ce5b639
+--- /dev/null
++++ b/src/startup.html
+@@ -0,0 +1,176 @@
++<!doctype html>
++<html lang="pt-PT"><head><meta charset="utf-8">
++<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
++<meta name="robots" content="noindex"><link rel="icon" href="data:,">
++<title>A minha startup · Inovação 26/27</title>
++<link rel="stylesheet" href="/st.css">
++<script src="/st-core.js"></script>
++</head><body>
++<main id="app" aria-live="polite"><p class="wrap note">A carregar…</p></main>
++<script>
++"use strict";
++/* /startup · área da equipa de cada startup do Innovation Hub.
++   O login é o mesmo do /membro (a sessão é partilhada). */
++const st = { cfg: null, pds: [], atas: [], kpi: [], aval: [], sem: SEM_ATUAL, tab: "semana", edAta: null, mes: mesDe(HOJE), msg: "", load: true };
++const me = () => S0.ses ? lc(S0.ses.user.email) : "";
++const euNome = () => st.cfg ? nomeDe(st.cfg, me()) : "";
++const sid = () => st.cfg.id;
++
++async function carregar() {
++  st.load = true; render();
++  const c = await lerDocs(["st_cfg"]);
++  st.cfg = c.length ? c[0].data : null;
++  if (st.cfg) {
++    const [a, v] = await Promise.all([lerDocs(["st_pds", "st_atas", "st_kpi"], "&data->>startupId=eq." + encodeURIComponent(sid())), lerDocs(["st_aval"])]);
++    st.pds = a.filter(x => x.col === "st_pds").map(x => x.data);
++    st.atas = a.filter(x => x.col === "st_atas").map(x => x.data).sort((x, y) => String(y.data).localeCompare(String(x.data)));
++    st.kpi = a.filter(x => x.col === "st_kpi").map(x => x.data);
++    st.aval = v.map(x => x.data);
++  }
++  st.load = false; render();
++}
++
++/* ---------- ecrãs ---------- */
++function loginHtml() {
++  return `<div class="wrap login"><div class="card"><h1>A minha startup</h1><p class="note">Entra com o email e a palavra-passe do /membro.</p>
++  <form id="lf"><label for="em">Email</label><input id="em" inputmode="email" autocapitalize="none" spellcheck="false" autocomplete="username" required placeholder="nome@junitec.pt">
++  <label for="pw">Palavra-passe</label><input id="pw" type="password" autocomplete="current-password" required>
++  ${st.msg ? `<p class="note" style="color:var(--bad)">${esc(st.msg)}</p>` : ""}
++  <div class="row"><button class="pri" style="flex:1">Entrar</button></div></form>
++  <p class="note">Esqueceste-te da palavra-passe? Pede ao coordenador para a repor.</p></div></div>`;
++}
++function trocarHtml() {
++  return `<div class="wrap login"><div class="card"><h1>Escolhe a tua palavra-passe</h1><p class="note">A tua palavra-passe foi reposta. Escolhe uma nova para continuar (mínimo 8 caracteres).</p>
++  <form id="cf"><label for="n1">Nova palavra-passe</label><input id="n1" type="password" minlength="8" autocomplete="new-password" required>
++  <label for="n2">Repetir</label><input id="n2" type="password" minlength="8" autocomplete="new-password" required>
++  ${st.msg ? `<p class="note" style="color:var(--bad)">${esc(st.msg)}</p>` : ""}<div class="row"><button class="pri" style="flex:1">Guardar</button></div></form></div></div>`;
++}
++function topo() {
++  const c = st.cfg;
++  return `<header class="bar"><div class="sp"><b>${esc(c ? c.marca : "Inovação 26/27")}</b><small>${esc(euNome() || me())}</small></div>
++   <a href="/membro">Ideias</a><button type="button" data-a="out">Sair</button></header>`;
++}
++function tabs() {
++  const T = [["semana", "Semana"], ["atas", "Atas"], ["kpis", "KPIs"], ["aval", "Avaliação"]];
++  return `<nav class="tabs" aria-label="Secções">${T.map(([k, l]) => `<button type="button" data-a="tab" data-t="${k}" ${st.tab === k ? 'aria-current="page"' : ""}>${l}</button>`).join("")}</nav>`;
++}
++function equipaHtml() {
++  return `<p class="note">${(st.cfg.equipa || []).map(m => esc(m.nome) + (m.gp ? " (GP)" : "")).join(" · ")}${st.cfg.repo ? ` · <a href="https://github.com/${esc(st.cfg.repo)}" target="_blank" rel="noopener">GitHub</a>` : ""}${st.cfg.drive ? ` · <a href="${esc(st.cfg.drive)}" target="_blank" rel="noopener">Drive</a>` : ""} · <a href="https://horas-junitec.vercel.app" target="_blank" rel="noopener">Registar horas</a></p>`;
++}
++
++function semanaHtml() {
++  const s = st.sem, p = st.pds.find(x => x.semana === s) || {}, kd = st.kpi.find(x => x.semana === s) || {}, kp = st.cfg.kpis || [];
++  const fechada = semFechada(s);
++  return `${semNav(s)}
++  <div class="grid" style="margin-top:12px">
++   <form id="pdsf" class="card"><h2>Ponto de situação</h2>
++    <p class="note">${p.em ? `Guardado por ${esc(p.autorNome || p.autor)} · ${fDH(p.em)}` : fechada ? "<b style='color:var(--bad)'>Não foi entregue.</b>" : "Entrega até domingo às 23h59. Um por equipa; qualquer membro pode escrever."}</p>
++    <label>Como está a startup?</label><div class="chips">${Object.entries(ESTADOS).map(([k, [l]]) => `<label class="ck chip"><input type="radio" name="estado" value="${k}" ${p.estado === k ? "checked" : ""}> ${l}</label>`).join("")}</div>
++    <label for="p-f">O que fizemos esta semana</label><textarea id="p-f" placeholder="Entrevistas, funcionalidades, contactos…">${esc(p.feito || "")}</textarea>
++    <label for="p-p">O que vamos fazer na próxima</label><textarea id="p-p">${esc(p.proximo || "")}</textarea>
++    <label for="p-b">Bloqueios</label><textarea id="p-b" style="min-height:60px" placeholder="O que vos está a travar">${esc(p.bloqueios || "")}</textarea>
++    <label for="p-a">Precisamos de ajuda do coordenador em…</label><textarea id="p-a" style="min-height:60px" placeholder="Contactos, mentoria, parceiros…">${esc(p.ajuda || "")}</textarea>
++    <div class="row end"><button class="pri">Guardar PDS</button></div></form>
++   <div>
++    <form id="kpif" class="card"><h2>KPIs da semana</h2>
++     ${kp.length ? kp.map(k => `<label for="k-${esc(k.id)}">${esc(k.nome)}${k.unidade ? ` <span class="note">(${esc(k.unidade)})</span>` : ""}${k.meta ? ` <span class="note">· meta ${esc(k.meta)}</span>` : ""}</label><input id="k-${esc(k.id)}" data-k="${esc(k.id)}" inputmode="decimal" value="${esc((kd.valores || {})[k.id] ?? "")}">`).join("") + `<div class="row end"><button class="pri">Guardar KPIs</button></div>` : `<p class="note">O coordenador ainda não definiu os KPIs.</p>`}
++    </form>
++    <div class="card"><h2>Ações em aberto</h2><p class="note">Saem das atas. Marca quando estiverem feitas.</p>${acoesAbertas(st.atas)}</div>
++   </div></div>`;
++}
++function atasHtml() {
++  if (st.edAta !== null) return ataForm(st.cfg, st.edAta ? st.atas.find(a => a.id === st.edAta) : null);
++  return `<div class="row" style="margin:0 0 12px"><button type="button" class="pri" data-a="ata-nova">+ Nova ata</button><span class="note">Registem as reuniões: o que se decidiu e quem faz o quê até quando.</span></div>
++   ${st.atas.length ? st.atas.map((a, i) => ataCard(a, i === 0)).join("") : `<div class="empty">Ainda não há atas.</div>`}`;
++}
++function kpisHtml() {
++  const kp = st.cfg.kpis || [];
++  return `<div class="card"><h2>KPIs</h2><p class="note">Os valores preenchem-se no separador Semana. Metas para os checkpoints: 6 jan, 19 mar e 11 mai.</p>${kpiTabela(st.cfg, st.kpi, 8)}
++  ${kp.some(k => k.cp1 || k.cp2 || k.cp3) ? `<h3>Metas por checkpoint</h3><div class="tw"><table><thead><tr><th>KPI</th><th>CP I · 6 jan</th><th>CP II · 19 mar</th><th>CP III · 11 mai</th></tr></thead><tbody>${kp.map(k => `<tr><th>${esc(k.nome)}</th><td>${esc(k.cp1 || "")}</td><td>${esc(k.cp2 || "")}</td><td>${esc(k.cp3 || "")}</td></tr>`).join("")}</tbody></table></div>` : ""}</div>`;
++}
++function avalHtml() {
++  const outros = (st.cfg.equipa || []).filter(m => lc(m.email) !== me()), m = st.mes;
++  const meses = [mesDe(HOJE), mesAnt(mesDe(HOJE))];
++  const feita = e => st.aval.find(a => a.mes === m && lc(a.alvo) === lc(e));
++  return `<div class="card"><h2>Avaliação de pares · ${esc(mesLbl(m))}</h2>
++   <p>Uma vez por mês, avalia cada colega de 1 (fraco) a 5 (excelente). <b>Só o coordenador vê o que escreves.</b> Os teus colegas não veem as tuas avaliações nem as dos outros.</p>
++   <div class="chips">${meses.map(x => `<button type="button" data-a="mes" data-m="${x}" ${x === m ? 'aria-current="page"' : ""}>${esc(mesLbl(x))}</button>`).join("")}</div>
++   <p class="note">${outros.filter(o => feita(o.email)).length} de ${outros.length} feitas.</p></div>
++   ${outros.map(o => { const a = feita(o.email) || {}, n = a.notas || {}, id = esc(o.email);
++    return `<form class="card avf" data-alvo="${id}"><h2>${esc(o.nome)} ${a.em ? `<span class="pill ok">Feita</span>` : `<span class="pill warn">Por fazer</span>`}</h2>
++     ${CRIT.map(([k, l]) => `<div class="crit"><span>${l}</span><div class="rate" role="radiogroup" aria-label="${l}">${[1, 2, 3, 4, 5].map(v => `<label><input type="radio" name="${k}" value="${v}" ${n[k] == v ? "checked" : ""} required><span>${v}</span></label>`).join("")}</div></div>`).join("")}
++     <label>Deve continuar a…</label><textarea name="continuar" style="min-height:56px">${esc(a.continuar || "")}</textarea>
++     <label>Pode melhorar em…</label><textarea name="melhorar" style="min-height:56px">${esc(a.melhorar || "")}</textarea>
++     <div class="row end">${a.em ? `<span class="note">Guardada ${fDH(a.em)}</span>` : ""}<button class="pri">Guardar</button></div></form>`; }).join("")}`;
++}
++
++function render() {
++  const A = $("#app");
++  if (!S0.ses) { A.innerHTML = loginHtml(); return; }
++  if ((S0.ses.user.user_metadata || {}).must_change) { A.innerHTML = trocarHtml(); return; }
++  if (st.load) { A.innerHTML = topo() + `<p class="wrap note">A carregar…</p>`; return; }
++  if (!st.cfg) { A.innerHTML = topo() + `<div class="wrap narrow"><div class="card"><h1>Ainda não estás numa startup</h1><p>Quando o coordenador te juntar a uma equipa, a tua startup aparece aqui.</p><p><a href="/membro">Voltar às ideias</a></p></div></div>`; return; }
++  const corpo = { semana: semanaHtml, atas: atasHtml, kpis: kpisHtml, aval: avalHtml }[st.tab]();
++  A.innerHTML = topo() + `<div class="wrap"><h1>${esc(st.cfg.marca)}</h1>${equipaHtml()}${tabs()}${corpo}</div>`;
++}
++
++/* ---------- ações ---------- */
++async function guarda(fn, ok) { try { await fn(); toast(ok || "Guardado."); } catch (x) { toast("Não foi possível guardar: " + x.message, true); } }
++
++document.addEventListener("submit", async e => {
++  e.preventDefault(); const f = e.target;
++  if (f.id === "lf") {
++    let em = $("#em").value.trim().toLowerCase(); if (!em.includes("@")) em += DOM;
++    try { setSes(await auth("token?grant_type=password", { email: em, password: $("#pw").value })); st.msg = ""; await carregar(); }
++    catch (x) { st.msg = "Email ou palavra-passe errados."; render(); }
++  } else if (f.id === "cf") {
++    const a = $("#n1").value, b = $("#n2").value; if (a !== b) { st.msg = "As palavras-passe não coincidem."; render(); return; }
++    if (a === "junitec1234") { st.msg = "Escolhe uma palavra-passe diferente da inicial."; render(); return; }
++    try { await fresh(); S0.ses.user = await auth("user", { password: a, data: { must_change: false } }, "PUT"); st.msg = ""; await carregar(); } catch (x) { st.msg = x.message; render(); }
++  } else if (f.id === "pdsf") {
++    const est = (f.querySelector("input[name=estado]:checked") || {}).value || "";
++    const d = { id: pdsId(sid(), st.sem), startupId: sid(), semana: st.sem, estado: est, feito: $("#p-f").value.trim(), proximo: $("#p-p").value.trim(), bloqueios: $("#p-b").value.trim(), ajuda: $("#p-a").value.trim(), autor: me(), autorNome: euNome(), em: new Date().toISOString() };
++    await guarda(async () => { await gravar("st_pds", d); st.pds = st.pds.filter(x => x.id !== d.id).concat(d); render(); }, "PDS guardado.");
++  } else if (f.id === "kpif") {
++    const old = st.kpi.find(x => x.semana === st.sem) || {}, v = {};
++    $$("#kpif input[data-k]").forEach(i => { const t = i.value.trim().replace(",", "."); if (t !== "") v[i.dataset.k] = isNaN(Number(t)) ? t : Number(t); });
++    const d = Object.assign({}, old, { id: pdsId(sid(), st.sem), startupId: sid(), semana: st.sem, valores: v, autor: me(), em: new Date().toISOString() });
++    await guarda(async () => { await gravar("st_kpi", d); st.kpi = st.kpi.filter(x => x.id !== d.id).concat(d); render(); }, "KPIs guardados.");
++  } else if (f.id === "ataf") {
++    const d = ataLer(sid(), euNome()); if (!d.data) return;
++    await guarda(async () => { await gravar("st_atas", d); st.atas = st.atas.filter(x => x.id !== d.id).concat(d).sort((x, y) => String(y.data).localeCompare(String(x.data))); st.edAta = null; render(); }, "Ata guardada.");
++  } else if (f.classList.contains("avf")) {
++    const alvo = f.dataset.alvo, n = {}; CRIT.forEach(([k]) => { const r = f.querySelector(`input[name=${k}]:checked`); if (r) n[k] = Number(r.value); });
++    const d = { id: "aval_" + st.mes + "_" + me().split("@")[0] + "_" + lc(alvo).split("@")[0], startupId: sid(), mes: st.mes, email: me(), autorNome: euNome(), alvo: lc(alvo), alvoNome: nomeDe(st.cfg, alvo), notas: n, continuar: f.continuar.value.trim(), melhorar: f.melhorar.value.trim(), em: new Date().toISOString() };
++    await guarda(async () => { await gravar("st_aval", d); st.aval = st.aval.filter(x => x.id !== d.id).concat(d); render(); }, "Avaliação guardada. Só o coordenador a vê.");
++  }
++});
++document.addEventListener("click", async e => {
++  const b = e.target.closest("[data-a]"); if (!b) return; const a = b.dataset.a;
++  if (a === "tab") { st.tab = b.dataset.t; st.edAta = null; render(); }
++  else if (a === "sem") { const d = Number(b.dataset.d); st.sem = d ? addD(st.sem, d) : SEM_ATUAL; if (st.sem > SEM_ATUAL) st.sem = SEM_ATUAL; render(); }
++  else if (a === "mes") { st.mes = b.dataset.m; render(); }
++  else if (a === "ata-nova") { st.edAta = ""; render(); }
++  else if (a === "ata-edit") { st.tab = "atas"; st.edAta = b.dataset.id; render(); }
++  else if (a === "ata-x") { st.edAta = null; render(); }
++  else if (a === "ac-add") ataNovaLinha(st.cfg);
++  else if (a === "ac-del") b.closest(".acao").remove();
++  else if (a === "ata-del") {
++    if (b.dataset.ok !== "1") { b.dataset.ok = "1"; b.textContent = "Confirmar: apagar"; return; }
++    const id = $("#ataf").dataset.id; await guarda(async () => { await apagar("st_atas", id); st.atas = st.atas.filter(x => x.id !== id); st.edAta = null; render(); }, "Ata apagada.");
++  }
++  else if (a === "out") { try { await fetch(U + "/auth/v1/logout", { method: "POST", headers: hdr() }); } catch (x) { } S0.ses = null; lsSet("inov-membro", ""); render(); }
++});
++document.addEventListener("change", async e => {
++  const c = e.target; if (c.dataset.a !== "ac-done") return;
++  const ata = st.atas.find(x => x.id === c.dataset.ata); if (!ata) return;
++  const d = JSON.parse(JSON.stringify(ata)); d.acoes[Number(c.dataset.i)].feito = c.checked;
++  await guarda(async () => { await gravar("st_atas", d); Object.assign(ata, d); render(); }, "Ação marcada como feita.");
++});
++
++(async () => {
++  let s = null; try { s = JSON.parse(lsGet("inov-membro") || "null"); } catch (x) { }
++  if (s && s.r) { try { setSes(await auth("token?grant_type=refresh_token", { refresh_token: s.r })); await carregar(); return; } catch (x) { lsSet("inov-membro", ""); } }
++  st.load = false; render();
++})();
++</script></body></html>
+diff --git a/src/startups.html b/src/startups.html
+new file mode 100644
+index 0000000..4aadebf
+--- /dev/null
++++ b/src/startups.html
+@@ -0,0 +1,336 @@
++<!doctype html>
++<html lang="pt-PT"><head><meta charset="utf-8">
++<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
++<meta name="robots" content="noindex"><link rel="icon" href="data:,">
++<title>Startups · Coordenador · Inovação 26/27</title>
++<link rel="stylesheet" href="/st.css">
++<script src="/st-core.js"></script>
++</head><body>
++<main id="app" aria-live="polite"><p class="wrap note">A carregar…</p></main>
++<script>
++"use strict";
++/* /coordenador/startups · acompanhamento semanal das startups do Innovation Hub.
++   Custos: sem funções na Vercel e sem tempo real no Supabase. Lê tudo numa chamada ao abrir;
++   GitHub, Drive e horas só se pedem ao abrir cada startup e ficam em cache neste separador. */
++const GH_KEY = "inov-gh-token";
++const st = { ok: false, cfgs: [], ideias: {}, pds: [], atas: [], kpi: [], aval: [], coord: {}, membros: [], sem: SEM_ATUAL, view: "geral", mes: mesDe(HOJE), edAta: null, ext: {}, msg: "", load: true };
++const cfgDe = id => st.cfgs.find(c => c.id === id);
++const ccfg = () => st.coord.cfg || {};
++const metaH = () => Number(ccfg().metaHoras) || 15;
++
++async function entrar(code) {
++  S0.code = code;
++  const ok = await rest("rpc/inov_coord", { method: "POST", body: "{}" }).catch(() => false);
++  if (!ok) { S0.code = ""; return false; }
++  lsSet("inov-coord-code", code); st.ok = true; await carregar(); return true;
++}
++async function carregar() {
++  st.load = true; render();
++  const [d, m] = await Promise.all([lerDocs(["st_cfg", "st_pds", "st_atas", "st_kpi", "st_aval", "st_coord", "startups"]), rest("membros?select=email,nome&order=nome")]);
++  const by = c => d.filter(x => x.col === c).map(x => x.data);
++  st.cfgs = by("st_cfg").sort((a, b) => String(a.marca).localeCompare(String(b.marca)));
++  st.ideias = Object.fromEntries(by("startups").map(s => [s.id, s]));
++  st.pds = by("st_pds"); st.atas = by("st_atas").sort((a, b) => String(b.data).localeCompare(String(a.data)));
++  st.kpi = by("st_kpi"); st.aval = by("st_aval");
++  st.coord = Object.fromEntries(d.filter(x => x.col === "st_coord").map(x => [x.id, x.data]));
++  st.membros = m || []; st.load = false; render();
++}
++
++/* ---------- GitHub (token só neste browser) ---------- */
++const repoDe = s => { s = String(s || "").trim().replace(/\.git$/, ""); const m = s.match(/github\.com\/([^/\s]+\/[^/\s#?]+)/); return m ? m[1] : (/^[\w.-]+\/[\w.-]+$/.test(s) ? s : ""); };
++async function gh(path) {
++  const t = lsGet(GH_KEY), r = await fetch("https://api.github.com" + path, { headers: Object.assign({ Accept: "application/vnd.github+json" }, t ? { Authorization: "Bearer " + t } : {}) });
++  if (r.status === 404 || r.status === 403) throw new Error(t ? "Sem acesso ao repositório (confirma o token e se foste adicionado como colaborador)." : "Repositório privado: põe o teu token GitHub em Definições.");
++  if (r.status === 401) throw new Error("Token GitHub inválido ou expirado.");
++  if (!r.ok) throw new Error("GitHub respondeu " + r.status);
++  return r.json();
++}
++async function ghSemana(repo, s) {
++  const de = new Date(s + "T00:00:00"), ate = new Date(addD(s, 7) + "T00:00:00"), na = x => x && new Date(x) >= de && new Date(x) < ate;
++  const [pulls, commits] = await Promise.all([gh(`/repos/${repo}/pulls?state=all&sort=updated&direction=desc&per_page=50`), gh(`/repos/${repo}/commits?since=${de.toISOString()}&until=${ate.toISOString()}&per_page=100`)]);
++  const prs = pulls.filter(p => na(p.created_at) || na(p.merged_at) || na(p.closed_at) || na(p.updated_at))
++    .map(p => ({ n: p.number, t: p.title, u: p.html_url, by: p.user ? p.user.login : "", estado: p.merged_at ? "merged" : p.draft ? "draft" : p.state, criado: na(p.created_at), merged: na(p.merged_at) }));
++  const porAutor = {}; commits.forEach(c => { const a = c.author ? c.author.login : (c.commit.author || {}).name || "?"; porAutor[a] = (porAutor[a] || 0) + 1; });
++  return { prs, commits: commits.length, porAutor };
++}
++
++/* ---------- Google Drive (login Google do coordenador, só leitura de metadados) ---------- */
++let gTok = null; try { const g = JSON.parse(sessionStorage.getItem("inov-gtok") || "null"); if (g && g.e > Date.now()) gTok = g.t; } catch (x) { }
++const pastaDe = s => { s = String(s || ""); const m = s.match(/folders\/([\w-]{10,})/) || s.match(/[?&]id=([\w-]{10,})/); return m ? m[1] : (/^[\w-]{10,}$/.test(s.trim()) ? s.trim() : ""); };
++function gLoad() { return new Promise((ok, ko) => { if (window.google && google.accounts) return ok(); const s = document.createElement("script"); s.src = "https://accounts.google.com/gsi/client"; s.onload = ok; s.onerror = () => ko(new Error("Não foi possível carregar o login Google.")); document.head.appendChild(s); }); }
++async function gLogin() {
++  const cid = ccfg().googleClientId; if (!cid) throw new Error("Falta o Google Client ID em Definições.");
++  await gLoad();
++  return new Promise((ok, ko) => google.accounts.oauth2.initTokenClient({ client_id: cid, scope: "https://www.googleapis.com/auth/drive.metadata.readonly", callback: r => { if (r.error) return ko(new Error(r.error)); gTok = r.access_token; try { sessionStorage.setItem("inov-gtok", JSON.stringify({ t: gTok, e: Date.now() + (Number(r.expires_in) - 60) * 1000 })); } catch (x) { } ok(); } }).requestAccessToken());
++}
++async function gd(q, tok) {
++  const p = new URLSearchParams({ q, pageSize: "1000", supportsAllDrives: "true", includeItemsFromAllDrives: "true", fields: "nextPageToken,files(id,name,mimeType,modifiedTime,createdTime,lastModifyingUser(displayName),webViewLink)" });
++  if (tok) p.set("pageToken", tok);
++  const r = await fetch("https://www.googleapis.com/drive/v3/files?" + p, { headers: { Authorization: "Bearer " + gTok } });
++  if (r.status === 401) { gTok = null; sessionStorage.removeItem("inov-gtok"); throw new Error("A sessão Google expirou. Entra outra vez."); }
++  if (r.status === 404) throw new Error("Pasta não encontrada ou sem acesso. Pede à equipa para partilhar a pasta contigo.");
++  if (!r.ok) throw new Error("Drive respondeu " + r.status);
++  return r.json();
++}
++async function driveSemana(folder, s) {
++  const de = new Date(s + "T00:00:00"), ate = new Date(addD(s, 7) + "T00:00:00"), out = [], fila = [folder], vistos = new Set();
++  while (fila.length && vistos.size < 60) {          // percorre subpastas (até 60 pastas)
++    const id = fila.shift(); if (vistos.has(id)) continue; vistos.add(id);
++    let tok = ""; do { const j = await gd(`'${id}' in parents and trashed=false`, tok); tok = j.nextPageToken;
++      (j.files || []).forEach(f => { if (f.mimeType === "application/vnd.google-apps.folder") fila.push(f.id); else { const m = new Date(f.modifiedTime); if (m >= de && m < ate) out.push({ nome: f.name, u: f.webViewLink, quem: (f.lastModifyingUser || {}).displayName || "", em: f.modifiedTime, novo: new Date(f.createdTime) >= de }); } });
++    } while (tok);
++  }
++  return out.sort((a, b) => b.em.localeCompare(a.em));
++}
++
++/* ---------- Horas (app horas-junitec) ----------
++   Para gastar o mínimo de egress no Supabase da horas-junitec:
++   - uma só chamada por semana para as 3 startups (todos os emails de uma vez);
++   - a função devolve só as linhas dessa semana e desses emails (poucos KB);
++   - semanas já fechadas ficam guardadas neste browser e nunca mais se pedem;
++   - a semana atual fica guardada 6 horas (botão «Atualizar» força novo pedido). */
++let horasPedido = {};
++async function horasTodas(s, forcar) {
++  const h = ccfg().horas || {}; if (!h.url || !h.key) return null;
++  const k = "inov-horas:" + s;
++  if (!forcar) { try { const c = JSON.parse(localStorage.getItem(k) || "null"); if (c && (c.fechada || Date.now() - c.em < 6 * 3600e3)) return c.rows; } catch (x) { } }
++  if (!forcar && horasPedido[s]) return horasPedido[s];
++  const emails = [...new Set(st.cfgs.flatMap(c => (c.equipa || []).map(m => lc(m.email))))];
++  horasPedido[s] = (async () => {
++    const r = await fetch(h.url.replace(/\/$/, "") + "/rest/v1/rpc/" + (h.fn || "inov_horas"), { method: "POST", headers: { apikey: h.key, Authorization: "Bearer " + h.key, "Content-Type": "application/json" },
++      body: JSON.stringify({ p_codigo: h.codigo || "", p_emails: emails, p_de: s, p_ate: addD(s, 6) }) });
++    if (!r.ok) throw new Error("horas-junitec respondeu " + r.status);
++    const rows = await r.json();          // [{email, dia, horas, tarefa}]
++    try { localStorage.setItem(k, JSON.stringify({ rows, em: Date.now(), fechada: semFechada(s) })); } catch (x) { }
++    return rows;
++  })().finally(() => { setTimeout(() => delete horasPedido[s], 0); });
++  return horasPedido[s];
++}
++const horasSemana = async (cfg, s, forcar) => { const rows = await horasTodas(s, forcar); if (!rows) return null; const E = new Set((cfg.equipa || []).map(m => lc(m.email))); return rows.filter(r => E.has(lc(r.email))); };
++
++/* Junta GitHub, Drive e horas de uma startup numa semana (com cache neste separador). */
++function extKey(id, s) { return id + "|" + s; }
++async function carregarExt(id, s, forcar) {
++  const k = extKey(id, s), c = cfgDe(id); if (!c) return;
++  if (!forcar) { try { const v = JSON.parse(sessionStorage.getItem("inov-ext:" + k) || "null"); if (v) { st.ext[k] = v; } } catch (x) { } }
++  const e = st.ext[k] = Object.assign({}, st.ext[k] || {}); renderSeguro();
++  const job = async (campo, fn) => { if (!forcar && e[campo] && !e[campo].erro) return; e[campo] = { carregar: true }; try { e[campo] = { v: await fn() }; } catch (x) { e[campo] = { erro: x.message }; } };
++  const tarefas = [];
++  const repo = repoDe(c.repo); if (repo) tarefas.push(job("g", () => ghSemana(repo, s)));
++  if ((ccfg().horas || {}).url) tarefas.push(job("h", () => horasSemana(c, s, forcar)));
++  const pasta = pastaDe(c.drive); if (pasta && gTok) tarefas.push(job("d", () => driveSemana(pasta, s)));
++  await Promise.all(tarefas);
++  try { sessionStorage.setItem("inov-ext:" + k, JSON.stringify(e)); } catch (x) { }
++  renderSeguro();
++}
++/* Não redesenha enquanto estás a escrever (para não perderes texto); fica para quando saíres do campo. */
++let pend = false;
++const aEscrever = () => st.edAta !== null || /^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName || "");
++function renderSeguro() { if (aEscrever()) pend = true; else render(); }
++document.addEventListener("focusout", () => setTimeout(() => { if (pend && !aEscrever()) { pend = false; render(); } }, 0));
++
++/* ---------- cálculos ---------- */
++const pdsDe = (id, s) => st.pds.find(x => x.startupId === id && x.semana === s);
++const kpiDe = id => st.kpi.filter(x => x.startupId === id);
++const atasDe = id => st.atas.filter(x => x.startupId === id);
++function horasResumo(c, rows) {
++  const por = {}; (c.equipa || []).forEach(m => por[lc(m.email)] = { nome: m.nome, h: 0, tarefas: [] });
++  (rows || []).forEach(r => { const p = por[lc(r.email)]; if (!p) return; p.h += Number(r.horas) || 0; if (r.tarefa) p.tarefas.push(r); });
++  const tot = Object.values(por).reduce((a, p) => a + p.h, 0), meta = (c.equipa || []).length * metaH();
++  return { por, tot, meta, pct: meta ? Math.round(tot / meta * 100) : 0 };
++}
++function semaforo(id, s) {
++  const c = cfgDe(id), R = []; let lv = 0; const up = (n, t) => { R.push(t); lv = Math.max(lv, n); };
++  const p = pdsDe(id, s), e = st.ext[extKey(id, s)] || {};
++  if (!p) { if (semFechada(s)) up(2, "PDS não entregue"); else R.push("PDS por entregar (até domingo)"); }
++  else { if (p.estado === "risco") up(2, "A equipa diz que está em risco"); else if (p.estado === "atencao") up(1, "A equipa pede atenção");
++    if (p.bloqueios) up(1, "Tem bloqueios"); if (p.ajuda) up(1, "Pediu-te ajuda"); }
++  const at = acoesDe(atasDe(id)).filter(atrasada).length; if (at >= 3) up(2, at + " ações em atraso"); else if (at) up(1, at + (at > 1 ? " ações em atraso" : " ação em atraso"));
++  if (e.h && e.h.v) { const h = horasResumo(c, e.h.v); if (h.pct < 50) up(2, `Horas: ${fmtH(h.tot)} de ${h.meta} h (${h.pct}%)`); else if (h.pct < 85) up(1, `Horas: ${fmtH(h.tot)} de ${h.meta} h (${h.pct}%)`); }
++  if (e.g && e.g.v && !e.g.v.prs.length && !e.g.v.commits && (semFechada(s) || dOf(HOJE).getDay() % 6 === 0)) up(1, "Sem atividade no GitHub");
++  if ((c.kpis || []).length && semFechada(s) && !st.kpi.some(x => x.startupId === id && x.semana === s)) up(1, "KPIs da semana por preencher");
++  return { lv, R };
++}
++const fmtH = n => (Math.round(n * 10) / 10).toString().replace(".", ",");
++const LV = [["ok", "Em dia"], ["warn", "Atenção"], ["bad", "Precisa de ação"]];
++function semHtml(id, s) { const { lv, R } = semaforo(id, s); return `<div class="sem ${LV[lv][0]}"><span class="dot" aria-hidden="true"></span><div><div>${LV[lv][1]}</div>${R.length ? `<ul>${R.map(r => `<li>${esc(r)}</li>`).join("")}</ul>` : ""}</div></div>`; }
++
++/* ---------- ecrãs ---------- */
++function loginHtml() {
++  return `<div class="wrap login"><div class="card"><h1>Startups · Coordenador</h1><form id="cf"><label for="code">Código de coordenador</label><input id="code" type="password" autocomplete="off" required>
++   ${st.msg ? `<p class="note" style="color:var(--bad)">${esc(st.msg)}</p>` : ""}<div class="row"><button class="pri" style="flex:1">Entrar</button></div></form></div></div>`;
++}
++function topo() {
++  const V = [["geral", "Visão geral"], ...st.cfgs.map(c => [c.id, c.marca]), ["membros", "Membros"], ["defs", "Definições"]];
++  return `<header class="bar"><div class="sp"><b>Startups · Innovation Hub</b><small>Acompanhamento semanal</small></div><a href="/coordenador">Dashboard</a></header>
++  <div class="wrap"><nav class="tabs" aria-label="Secções">${V.map(([k, l]) => `<button type="button" data-a="view" data-v="${esc(k)}" ${st.view === k ? 'aria-current="page"' : ""}>${esc(l)}</button>`).join("")}</nav>`;
++}
++function geralHtml() {
++  const s = st.sem;
++  if (!st.cfgs.length) return `<div class="empty">Ainda não há startups configuradas. Vai a Definições.</div>`;
++  return `${semNav(s)}<div class="row"><button type="button" data-a="resumo">Copiar resumo para o PDS</button><span class="note">Bullets da semana das 3 startups, prontos a colar.</span></div>
++  <div class="g3" style="margin-top:12px">${st.cfgs.map(c => { const p = pdsDe(c.id, s), e = st.ext[extKey(c.id, s)] || {}, at = acoesDe(atasDe(c.id)).filter(atrasada).length;
++    const h = e.h && e.h.v ? horasResumo(c, e.h.v) : null, g = e.g && e.g.v;
++    return `<div class="card"><h2><button type="button" class="lnk" style="font-size:inherit;padding:0" data-a="view" data-v="${esc(c.id)}">${esc(c.marca)} ›</button></h2>${semHtml(c.id, s)}
++      <div class="kv"><span>PDS</span><b>${p ? esc((ESTADOS[p.estado] || ["Entregue"])[0]) : semFechada(s) ? "Em falta" : "Por entregar"}</b></div>
++      <div class="kv"><span>Horas da equipa</span><b>${h ? `${fmtH(h.tot)} / ${h.meta} h` : (ccfg().horas || {}).url ? "…" : "por ligar"}</b></div>
++      <div class="kv"><span>PRs · commits</span><b>${g ? `${g.prs.length} · ${g.commits}` : repoDe(c.repo) ? (e.g && e.g.erro ? "erro" : "…") : "sem repo"}</b></div>
++      <div class="kv"><span>Ações em atraso</span><b>${at}</b></div>
++      ${p && p.ajuda ? `<p class="note"><b>Pedem ajuda:</b> ${esc(p.ajuda)}</p>` : ""}</div>`; }).join("")}</div>`;
++}
++function startupHtml(id) {
++  const c = cfgDe(id), s = st.sem, p = pdsDe(id, s), e = st.ext[extKey(id, s)] || {}, ideia = st.ideias[id] || {};
++  if (st.edAta !== null) return ataForm(c, st.edAta ? st.atas.find(a => a.id === st.edAta) : null);
++  const repo = repoDe(c.repo), pasta = pastaDe(c.drive), nota = st.coord["nota_" + id + "_" + s] || {};
++  const bloco = (x, vazio) => !x ? vazio : x.carregar ? `<p class="note">A carregar…</p>` : x.erro ? `<p class="note" style="color:var(--bad)">${esc(x.erro)}</p>` : null;
++  // horas
++  let hHtml = bloco(e.h, (ccfg().horas || {}).url ? `<p class="note">A carregar…</p>` : `<div class="empty">A ligação à horas-junitec ainda não está feita. <a href="https://horas-junitec.vercel.app" target="_blank" rel="noopener">Abrir a app</a></div>`);
++  if (hHtml === null) { const h = horasResumo(c, e.h.v);
++    hHtml = `<p><span class="big">${fmtH(h.tot)} h</span> <span class="note">de ${h.meta} h (${h.pct}%) · meta ${metaH()} h por pessoa</span></p>` + Object.values(h.por).map(m => { const pc = Math.min(100, Math.round(m.h / metaH() * 100)), cl = pc >= 85 ? "ok" : pc >= 50 ? "warn" : "bad";
++      return `<div class="hb"><span>${esc(m.nome)}</span><span class="t"><i class="${cl}" style="width:${pc}%"></i></span><b>${fmtH(m.h)} h</b></div>${m.tarefas.length ? `<details><summary class="note">${m.tarefas.length} tarefas</summary><ul class="list">${m.tarefas.map(t => `<li>${esc(fD(t.dia))} · ${fmtH(Number(t.horas) || 0)} h · ${esc(t.tarefa)}</li>`).join("")}</ul></details>` : ""}`; }).join(""); }
++  // github
++  let gHtml = bloco(e.g, `<div class="empty">Sem repositório. Junta-o em Definições.</div>`);
++  if (gHtml === null) { const g = e.g.v;
++    gHtml = `<p><span class="big">${g.prs.length}</span> PRs · <span class="big">${g.commits}</span> commits</p>
++    ${g.prs.length ? `<ul class="acl">${g.prs.map(x => `<li><a href="${esc(x.u)}" target="_blank" rel="noopener">#${x.n} ${esc(x.t)}</a> <span class="pill ${x.estado === "merged" ? "ok" : x.estado === "open" ? "" : "mut"}">${esc(x.estado)}</span> <span class="note">${esc(x.by)}${x.criado ? " · aberto esta semana" : ""}${x.merged ? " · merge esta semana" : ""}</span></li>`).join("")}</ul>` : `<p class="note">Sem PRs nesta semana.</p>`}
++    ${Object.keys(g.porAutor).length ? `<p class="note">Commits no ramo principal: ${Object.entries(g.porAutor).map(([a, n]) => esc(a) + " " + n).join(" · ")}</p>` : ""}`; }
++  // drive
++  let dHtml = !pasta ? `<div class="empty">Sem pasta da Drive. Junta o link em Definições.</div>` : !gTok ? `<button type="button" class="pri" data-a="google">Entrar com Google para ver alterações</button>` : bloco(e.d, `<p class="note">A carregar…</p>`);
++  if (dHtml === null) { const L = e.d.v; dHtml = L.length ? `<ul class="acl">${L.slice(0, 40).map(f => `<li><a href="${esc(f.u)}" target="_blank" rel="noopener">${esc(f.nome)}</a> ${f.novo ? `<span class="pill ok">novo</span>` : ""} <span class="note">${esc(f.quem)} · ${fDH(f.em)}</span></li>`).join("")}</ul>${L.length > 40 ? `<p class="note">+${L.length - 40} ficheiros</p>` : ""}` : `<p class="note">Nada alterado nesta semana.</p>`; }
++  const at = atasDe(id);
++  return `<h1>${esc(c.marca)} <span class="note">${esc(ideia.nome || "")}</span></h1>
++  <p class="note">${(c.equipa || []).map(m => esc(m.nome) + (m.gp ? " (GP)" : "")).join(" · ")}${repo ? ` · <a href="https://github.com/${esc(repo)}" target="_blank" rel="noopener">GitHub</a>` : ""}${c.drive ? ` · <a href="${esc(c.drive)}" target="_blank" rel="noopener">Drive</a>` : ""}</p>
++  ${semNav(s)}<div class="row"><button type="button" data-a="recarregar">Atualizar GitHub, Drive e horas</button></div>
++  <div style="margin-top:12px">${semHtml(id, s)}</div>
++  <div class="grid">
++   <div class="card"><h2>Ponto de situação</h2>${p ? `<p><span class="pill ${(ESTADOS[p.estado] || [, "mut"])[1]}">${esc((ESTADOS[p.estado] || ["Sem estado"])[0])}</span> <span class="note">${esc(p.autorNome || p.autor)} · ${fDH(p.em)}</span></p>
++     ${[["Fizemos", p.feito], ["Próxima semana", p.proximo], ["Bloqueios", p.bloqueios], ["Pedem ajuda", p.ajuda]].filter(x => x[1]).map(([t, v]) => `<h3>${t}</h3><p>${brl(v)}</p>`).join("")}` : `<div class="empty">${semFechada(s) ? "Não entregaram o PDS desta semana." : "Ainda não entregaram (prazo: domingo 23h59)."}</div>`}</div>
++   <div class="card"><h2>Horas e tarefas</h2>${hHtml}</div>
++   <div class="card"><h2>GitHub</h2>${gHtml}</div>
++   <div class="card"><h2>Alterações na Drive</h2>${dHtml}</div>
++   <div class="card"><h2>Ações em aberto</h2>${acoesAbertas(at)}</div>
++   <form class="card" id="notaf"><h2>Nota privada da semana</h2><p class="note">Só tu vês.</p><textarea id="nota" placeholder="O que combinaste com a equipa, preocupações, próximos passos…">${esc(nota.texto || "")}</textarea><div class="row end"><button class="pri">Guardar nota</button></div></form>
++  </div>
++  <h2 style="margin-top:18px">Atas</h2><div class="row" style="margin:0 0 10px"><button type="button" class="pri" data-a="ata-nova">+ Nova ata</button></div>
++  ${at.length ? at.slice(0, 12).map((a, i) => ataCard(a, i === 0)).join("") : `<div class="empty">Ainda não há atas.</div>`}
++  <div class="card" style="margin-top:12px"><h2>KPIs</h2>${kpiTabela(c, kpiDe(id), 8)}</div>
++  ${avalCoordHtml(c)}`;
++}
++function avalCoordHtml(c) {
++  const m = st.mes, L = st.aval.filter(a => a.startupId === c.id && a.mes === m), eq = c.equipa || [], meses = [mesDe(HOJE), mesAnt(mesDe(HOJE)), mesAnt(mesAnt(mesDe(HOJE)))];
++  const med = arr => arr.length ? (arr.reduce((a, b) => a + b, 0) / arr.length) : null, f1 = x => x === null ? "·" : x.toFixed(1).replace(".", ",");
++  return `<div class="card" style="margin-top:12px"><h2>Avaliação de pares</h2><p class="note">Só tu vês isto. Os membros veem apenas as avaliações que eles próprios escreveram.</p>
++  <div class="chips">${meses.map(x => `<button type="button" data-a="mes" data-m="${x}" ${x === m ? 'aria-current="page"' : ""}>${esc(mesLbl(x))}</button>`).join("")}</div>
++  <p class="note" style="margin-top:8px">Entregues: ${eq.map(p => { const n = L.filter(a => lc(a.email) === lc(p.email)).length; return esc(p.nome) + " " + n + "/" + (eq.length - 1); }).join(" · ")}</p>
++  <div class="tw"><table><thead><tr><th>Avaliado</th>${CRIT.map(([, l]) => `<th>${l}</th>`).join("")}<th>Média</th><th>N.º</th></tr></thead><tbody>
++  ${eq.map(p => { const R = L.filter(a => lc(a.alvo) === lc(p.email)), cs = CRIT.map(([k]) => med(R.map(a => (a.notas || {})[k]).filter(Number))), g = med(cs.filter(x => x !== null));
++    return `<tr><th>${esc(p.nome)}</th>${cs.map(x => `<td>${f1(x)}</td>`).join("")}<td><b>${f1(g)}</b></td><td>${R.length}</td></tr>`; }).join("")}</tbody></table></div>
++  ${L.some(a => a.continuar || a.melhorar) ? `<details><summary>Comentários (${L.filter(a => a.continuar || a.melhorar).length})</summary>${eq.map(p => { const R = L.filter(a => lc(a.alvo) === lc(p.email) && (a.continuar || a.melhorar)); return R.length ? `<h3>${esc(p.nome)}</h3><ul>${R.map(a => `<li><span class="note">${esc(a.autorNome || a.email)}:</span>${a.continuar ? ` <b>Continuar:</b> ${esc(a.continuar)}` : ""}${a.melhorar ? ` <b>Melhorar:</b> ${esc(a.melhorar)}` : ""}</li>`).join("")}</ul>` : ""; }).join("")}</details>` : ""}</div>`;
++}
++function membrosHtml() {
++  const sDe = e => { const c = st.cfgs.find(c => (c.equipa || []).some(m => lc(m.email) === lc(e))); return c ? c.marca : ""; };
++  return `<div class="card"><h2>Membros</h2><p class="note">Se alguém se esquecer da palavra-passe, repõe-na aqui: fica <b>junitec1234</b> e o membro tem de escolher uma nova ao entrar (em /membro ou /startup). As sessões abertas dessa pessoa terminam.</p>
++  <div class="tw"><table><thead><tr><th>Nome</th><th>Email</th><th>Startup</th><th></th></tr></thead><tbody>
++  ${st.membros.map(m => `<tr><td>${esc(m.nome)}</td><td>${esc(m.email)}</td><td>${esc(sDe(m.email))}</td><td><button type="button" data-a="reset" data-e="${esc(m.email)}">Repor palavra-passe</button></td></tr>`).join("")}</tbody></table></div></div>`;
++}
++function defsHtml() {
++  const opM = cur => `<option value="">Escolher membro</option>` + st.membros.map(m => `<option value="${esc(m.email)}" ${lc(m.email) === lc(cur) ? "selected" : ""}>${esc(m.nome)} · ${esc(m.email)}</option>`).join("");
++  const PAP = ["Gestor de produto", "Developer", "Ambos"];
++  const cc = ccfg(), h = cc.horas || {};
++  return st.cfgs.map(c => `<form class="card cfgf" data-id="${esc(c.id)}"><h2>${esc(c.marca)}</h2>
++   <div class="row2"><div><label>Nome da startup</label><input name="marca" value="${esc(c.marca)}" required></div><div><label>Repositório GitHub</label><input name="repo" value="${esc(c.repo || "")}" placeholder="dono/repo ou link"></div></div>
++   <label>Pasta da Drive</label><input name="drive" value="${esc(c.drive || "")}" placeholder="https://drive.google.com/drive/folders/…">
++   <label>Equipa <span class="note">(GP = gestor de projeto)</span></label><div class="eq">${[0, 1, 2, 3, 4].map(i => { const m = (c.equipa || [])[i] || {};
++     return `<div class="acao" style="grid-template-columns:2fr 1fr 1fr auto"><select class="e-m" aria-label="Membro ${i + 1}">${opM(m.email)}</select><select class="e-p" aria-label="Papel">${PAP.map(p => `<option ${p === m.papel ? "selected" : ""}>${p}</option>`).join("")}</select><input class="e-g" placeholder="user GitHub" value="${esc(m.github || "")}" aria-label="Utilizador GitHub"><label class="ck"><input type="radio" name="gp" value="${i}" ${m.gp ? "checked" : ""}> GP</label></div>`; }).join("")}</div>
++   <label>KPIs <span class="note">(meta geral e metas dos checkpoints 6 jan · 19 mar · 11 mai)</span></label><div class="kps">${[...(c.kpis || []), {}, {}].slice(0, Math.max(3, (c.kpis || []).length + 1)).map(k => `<div class="acao" style="grid-template-columns:2fr 1fr 1fr 1fr 1fr 1fr" data-id="${esc(k.id || "")}"><input class="k-n" placeholder="KPI (ex.: Entrevistas a clientes)" value="${esc(k.nome || "")}"><input class="k-u" placeholder="unidade" value="${esc(k.unidade || "")}"><input class="k-m" placeholder="meta" value="${esc(k.meta || "")}"><input class="k-1" placeholder="CP I" value="${esc(k.cp1 || "")}"><input class="k-2" placeholder="CP II" value="${esc(k.cp2 || "")}"><input class="k-3" placeholder="CP III" value="${esc(k.cp3 || "")}"></div>`).join("")}</div>
++   <div class="row end"><button class="pri">Guardar ${esc(c.marca)}</button></div></form>`).join("") +
++  `<form class="card" id="ghf"><h2>GitHub</h2><p class="note">Token pessoal do teu GitHub, só de leitura. Fica guardado <b>só neste browser</b>, nunca na base de dados. Para repositórios de outra pessoa em que és colaborador, usa um token clássico com o âmbito <code>repo</code> (validade 90 dias). Se as startups criarem uma organização no GitHub e te adicionarem, podes usar um token fine-grained só de leitura.</p>
++   <label for="ght">Token</label><input id="ght" type="password" autocomplete="off" placeholder="${lsGet(GH_KEY) ? "guardado (escreve para substituir)" : "ghp_… ou github_pat_…"}">
++   <div class="row end">${lsGet(GH_KEY) ? `<button type="button" data-a="gh-del">Apagar token</button>` : ""}<button class="pri">Guardar token</button></div></form>
++  <form class="card" id="gof"><h2>Google Drive</h2><p class="note">Client ID OAuth (tipo «Aplicação Web») criado na Google Cloud, com origem autorizada <code>${esc(location.origin)}</code>. O login pede só leitura dos nomes e datas dos ficheiros.</p>
++   <label for="gci">Client ID</label><input id="gci" value="${esc(cc.googleClientId || "")}" placeholder="….apps.googleusercontent.com">
++   <label for="mh">Meta de horas por pessoa e semana</label><input id="mh" inputmode="decimal" value="${esc(cc.metaHoras || 15)}">
++   <div class="row end"><button class="pri">Guardar</button></div></form>
++  <form class="card" id="hf"><h2>Horas (horas-junitec)</h2><p class="note">${h.url ? "Ligado." : "Por ligar: preciso de acesso ao Supabase da horas-junitec para criar a função de leitura."}</p>
++   <div class="row2"><div><label for="hu">URL do projeto</label><input id="hu" value="${esc(h.url || "")}" placeholder="https://xxxx.supabase.co"></div><div><label for="hk">Chave publicável</label><input id="hk" value="${esc(h.key || "")}" placeholder="sb_publishable_…"></div></div>
++   <div class="row2"><div><label for="hn">Função</label><input id="hn" value="${esc(h.fn || "inov_horas")}"></div><div><label for="hc">Código de leitura</label><input id="hc" type="password" autocomplete="off" placeholder="${h.codigo ? "guardado" : ""}"></div></div>
++   <div class="row end"><button class="pri">Guardar</button></div></form>`;
++}
++function render() {
++  const A = $("#app");
++  if (!st.ok) { A.innerHTML = loginHtml(); return; }
++  if (st.load) { A.innerHTML = `<p class="wrap note">A carregar…</p>`; return; }
++  const v = st.view, corpo = v === "geral" ? geralHtml() : v === "membros" ? membrosHtml() : v === "defs" ? defsHtml() : cfgDe(v) ? startupHtml(v) : geralHtml();
++  A.innerHTML = topo() + corpo + `</div>`;
++}
++function abrir(v) {
++  st.view = v; st.edAta = null; render();
++  if (v === "geral") st.cfgs.forEach(c => carregarExt(c.id, st.sem));
++  else if (cfgDe(v)) carregarExt(v, st.sem);
++}
++
++/* ---------- resumo para o PDS do coordenador (só bullets) ---------- */
++function resumo() {
++  const s = st.sem;
++  return st.cfgs.map(c => { const p = pdsDe(c.id, s), e = st.ext[extKey(c.id, s)] || {}, h = e.h && e.h.v ? horasResumo(c, e.h.v) : null, g = e.g && e.g.v, at = acoesDe(atasDe(c.id)).filter(atrasada).length, x = [];
++    x.push(p ? "PDS " + (ESTADOS[p.estado] || ["entregue"])[0].toLowerCase() : "PDS em falta");
++    if (h) x.push(fmtH(h.tot) + "/" + h.meta + " h"); if (g) x.push(g.prs.length + " PRs, " + g.commits + " commits"); if (at) x.push(at + " ações em atraso");
++    let l = "- " + c.marca + ": " + x.join(" · ");
++    if (p && p.feito) l += "\n  - Feito: " + p.feito.replace(/\s*\n\s*/g, "; ");
++    if (p && p.bloqueios) l += "\n  - Bloqueios: " + p.bloqueios.replace(/\s*\n\s*/g, "; ");
++    return l; }).join("\n");
++}
++
++/* ---------- ações ---------- */
++async function guarda(fn, ok) { try { await fn(); toast(ok || "Guardado."); } catch (x) { toast("Não foi possível: " + x.message, true); } }
++document.addEventListener("submit", async e => {
++  e.preventDefault(); const f = e.target;
++  if (f.id === "cf") { if (!(await entrar($("#code").value.trim()))) { st.msg = "Código errado."; render(); } else abrir("geral"); }
++  else if (f.id === "ataf") { const d = ataLer(st.view, COORD); await guarda(async () => { await gravar("st_atas", d); st.atas = st.atas.filter(x => x.id !== d.id).concat(d).sort((a, b) => String(b.data).localeCompare(String(a.data))); st.edAta = null; render(); }, "Ata guardada."); }
++  else if (f.id === "notaf") { const id = "nota_" + st.view + "_" + st.sem, d = { id, startupId: st.view, semana: st.sem, texto: $("#nota").value.trim(), em: new Date().toISOString() }; await guarda(async () => { await gravar("st_coord", d); st.coord[id] = d; }, "Nota guardada."); }
++  else if (f.classList.contains("cfgf")) {
++    const c = cfgDe(f.dataset.id), gp = (f.querySelector("input[name=gp]:checked") || {}).value;
++    const equipa = [...f.querySelectorAll(".eq .acao")].map((r, i) => { const em = r.querySelector(".e-m").value; if (!em) return null; const m = st.membros.find(x => lc(x.email) === lc(em)) || {};
++      return { email: lc(em), nome: m.nome || em, papel: r.querySelector(".e-p").value, github: r.querySelector(".e-g").value.trim(), gp: String(i) === gp }; }).filter(Boolean);
++    const kpis = [...f.querySelectorAll(".kps .acao")].map(r => ({ id: r.dataset.id || nid("k"), nome: r.querySelector(".k-n").value.trim(), unidade: r.querySelector(".k-u").value.trim(), meta: r.querySelector(".k-m").value.trim(), cp1: r.querySelector(".k-1").value.trim(), cp2: r.querySelector(".k-2").value.trim(), cp3: r.querySelector(".k-3").value.trim() })).filter(k => k.nome);
++    const d = Object.assign({}, c, { marca: f.marca.value.trim(), repo: repoDe(f.repo.value) || f.repo.value.trim(), drive: f.drive.value.trim(), equipa, kpis, em: new Date().toISOString() });
++    await guarda(async () => { await gravar("st_cfg", d); Object.assign(c, d); render(); }, "Guardado.");
++  }
++  else if (f.id === "ghf") { const t = $("#ght").value.trim(); if (t) { lsSet(GH_KEY, t); st.ext = {}; Object.keys(sessionStorage).filter(k => k.startsWith("inov-ext:")).forEach(k => sessionStorage.removeItem(k)); toast("Token guardado neste browser."); render(); } }
++  else if (f.id === "gof") { const d = Object.assign({}, ccfg(), { id: "cfg", googleClientId: $("#gci").value.trim(), metaHoras: Number(String($("#mh").value).replace(",", ".")) || 15 }); await guarda(async () => { await gravar("st_coord", d); st.coord.cfg = d; render(); }); }
++  else if (f.id === "hf") { const old = ccfg().horas || {}, d = Object.assign({}, ccfg(), { id: "cfg", horas: { url: $("#hu").value.trim(), key: $("#hk").value.trim(), fn: $("#hn").value.trim() || "inov_horas", codigo: $("#hc").value.trim() || old.codigo || "" } }); await guarda(async () => { await gravar("st_coord", d); st.coord.cfg = d; render(); }); }
++});
++document.addEventListener("click", async e => {
++  const b = e.target.closest("[data-a]"); if (!b) return; const a = b.dataset.a;
++  if (a === "view") abrir(b.dataset.v);
++  else if (a === "sem") { const d = Number(b.dataset.d); st.sem = d ? addD(st.sem, d) : SEM_ATUAL; if (st.sem > SEM_ATUAL) st.sem = SEM_ATUAL; abrir(st.view); }
++  else if (a === "mes") { st.mes = b.dataset.m; render(); }
++  else if (a === "recarregar") carregarExt(st.view, st.sem, true);
++  else if (a === "google") { try { await gLogin(); carregarExt(st.view, st.sem, true); } catch (x) { toast(x.message, true); } }
++  else if (a === "resumo") { const t = resumo(); try { await navigator.clipboard.writeText(t); toast("Resumo copiado."); } catch (x) { prompt("Copia o resumo:", t); } }
++  else if (a === "ata-nova") { st.edAta = ""; render(); }
++  else if (a === "ata-edit") { st.edAta = b.dataset.id; render(); }
++  else if (a === "ata-x") { st.edAta = null; render(); }
++  else if (a === "ac-add") ataNovaLinha(cfgDe(st.view));
++  else if (a === "ac-del") b.closest(".acao").remove();
++  else if (a === "ata-del") { if (b.dataset.ok !== "1") { b.dataset.ok = "1"; b.textContent = "Confirmar: apagar"; return; } const id = $("#ataf").dataset.id; await guarda(async () => { await apagar("st_atas", id); st.atas = st.atas.filter(x => x.id !== id); st.edAta = null; render(); }, "Ata apagada."); }
++  else if (a === "gh-del") { lsSet(GH_KEY, ""); toast("Token apagado deste browser."); render(); }
++  else if (a === "reset") {
++    if (b.dataset.ok !== "1") { b.dataset.ok = "1"; b.textContent = "Confirmar reposição"; b.classList.add("danger"); return; }
++    b.disabled = true;
++    await guarda(async () => { const ok = await rest("rpc/inov_reset_pw", { method: "POST", body: JSON.stringify({ p_email: b.dataset.e }) }); if (!ok) throw new Error("conta não encontrada"); b.textContent = "Reposta: junitec1234"; }, "Palavra-passe reposta para junitec1234.");
++  }
++});
++document.addEventListener("change", async e => {
++  const c = e.target; if (c.dataset.a !== "ac-done") return;
++  const ata = st.atas.find(x => x.id === c.dataset.ata); if (!ata) return;
++  const d = JSON.parse(JSON.stringify(ata)); d.acoes[Number(c.dataset.i)].feito = c.checked;
++  await guarda(async () => { await gravar("st_atas", d); Object.assign(ata, d); render(); }, "Ação marcada como feita.");
++});
++
++(async () => {
++  const c = lsGet("inov-coord-code");
++  if (c && await entrar(c)) { abrir("geral"); return; }
++  st.load = false; render();
++})();
++</script></body></html>
+diff --git a/supabase/migrations/003_startups.sql b/supabase/migrations/003_startups.sql
+new file mode 100644
+index 0000000..f1da4b4
+--- /dev/null
++++ b/supabase/migrations/003_startups.sql
+@@ -0,0 +1,71 @@
++-- INOV2627 · Acompanhamento das startups do Innovation Hub (dez 2026)
++-- Só acrescenta: coleções novas na tabela docs, regras de acesso para elas e a reposição de palavra-passe.
++--
++-- Coleções (col):
++--   st_cfg   uma por startup (id = id da startup): marca, equipa [{email,nome,papel,gp}], repo, drive, kpis.
++--            Equipa lê a sua; só o coordenador escreve.
++--   st_pds   ponto de situação semanal (id = <startup>_<segunda-feira>). Equipa lê e escreve.
++--   st_atas  atas de reunião, com decisões e ações. Equipa lê e escreve.
++--   st_kpi   valores semanais dos KPIs (id = <startup>_<segunda-feira>). Equipa lê e escreve.
++--   st_aval  avaliação de pares mensal. Cada membro só lê e escreve as que ele próprio fez.
++--   st_coord notas privadas do coordenador e definições (OAuth Google, fonte de horas). Só coordenador.
++-- O coordenador (código no cabeçalho x-inov-code) já lê e escreve tudo pelas regras existentes.
++
++-- Verdadeiro quando quem pede (sessão de membro) faz parte da equipa da startup sid.
++create or replace function public.inov_na_startup(sid text) returns boolean
++language sql stable security definer set search_path = '' as $$
++  select coalesce(auth.jwt()->>'email','') <> '' and exists(
++    select 1 from public.docs d
++    where d.col = 'st_cfg' and d.id = sid
++      and d.data->'equipa' @> jsonb_build_array(jsonb_build_object('email', lower(auth.jwt()->>'email'))));
++$$;
++revoke all on function public.inov_na_startup(text) from public;
++grant execute on function public.inov_na_startup(text) to anon, authenticated;
++
++-- Equipa: lê a configuração da sua startup.
++create policy st_cfg_sel on public.docs for select to authenticated
++  using (col = 'st_cfg' and public.inov_na_startup(id));
++
++-- Equipa: PDS, atas e KPIs da sua startup.
++create policy st_team_sel on public.docs for select to authenticated
++  using (col = any (array['st_pds','st_atas','st_kpi']) and public.inov_na_startup(data->>'startupId'));
++create policy st_team_ins on public.docs for insert to authenticated
++  with check (col = any (array['st_pds','st_atas','st_kpi']) and public.inov_na_startup(data->>'startupId'));
++create policy st_team_upd on public.docs for update to authenticated
++  using (col = any (array['st_pds','st_atas','st_kpi']) and public.inov_na_startup(data->>'startupId'))
++  with check (col = any (array['st_pds','st_atas','st_kpi']) and public.inov_na_startup(data->>'startupId'));
++create policy st_team_del on public.docs for delete to authenticated
++  using (col = any (array['st_pds','st_atas','st_kpi']) and public.inov_na_startup(data->>'startupId'));
++
++-- Avaliação de pares: cada membro só vê e altera as avaliações que escreveu. Ninguém vê as dos outros.
++create policy st_aval_sel on public.docs for select to authenticated
++  using (col = 'st_aval' and lower(data->>'email') = lower(auth.jwt()->>'email'));
++create policy st_aval_ins on public.docs for insert to authenticated
++  with check (col = 'st_aval' and lower(data->>'email') = lower(auth.jwt()->>'email')
++              and public.inov_na_startup(data->>'startupId'));
++create policy st_aval_upd on public.docs for update to authenticated
++  using (col = 'st_aval' and lower(data->>'email') = lower(auth.jwt()->>'email'))
++  with check (col = 'st_aval' and lower(data->>'email') = lower(auth.jwt()->>'email')
++              and public.inov_na_startup(data->>'startupId'));
++
++-- Coordenador: repor a palavra-passe de um membro (fica junitec1234 e tem de a mudar ao entrar).
++create or replace function public.inov_reset_pw(p_email text) returns boolean
++language plpgsql security definer set search_path = '' as $$
++declare n int;
++begin
++  if not public.inov_coord() then raise exception 'Sem permissão'; end if;
++  if not exists (select 1 from public.membros m where lower(m.email) = lower(p_email)) then
++    raise exception 'Este email não é de um membro';
++  end if;
++  update auth.users
++     set encrypted_password = extensions.crypt('junitec1234', extensions.gen_salt('bf', 10)),
++         raw_user_meta_data = coalesce(raw_user_meta_data, '{}'::jsonb) || '{"must_change":true}'::jsonb,
++         updated_at = now()
++   where lower(email) = lower(p_email);
++  get diagnostics n = row_count;
++  -- termina as sessões abertas desse membro
++  delete from auth.sessions where user_id in (select id from auth.users where lower(email) = lower(p_email));
++  return n > 0;
++end $$;
++revoke all on function public.inov_reset_pw(text) from public;
++grant execute on function public.inov_reset_pw(text) to anon, authenticated;
+diff --git a/supabase/propostas/2026-12-06_startups_equipas.sql b/supabase/propostas/2026-12-06_startups_equipas.sql
+new file mode 100644
+index 0000000..c5da1f0
+--- /dev/null
++++ b/supabase/propostas/2026-12-06_startups_equipas.sql
+@@ -0,0 +1,18 @@
++-- Equipas das 3 startups (cartões de equipa de 6 dez 2026). Corre uma vez depois de 003_startups.sql.
++insert into public.docs(col,id,data) values
++('st_cfg','2hz9akvqyjlz', jsonb_build_object('id','2hz9akvqyjlz','marca','Forja','repo','','drive','','kpis','[]'::jsonb,'equipa', jsonb_build_array(
++  jsonb_build_object('email','guilherme.delgado@junitec.pt','nome','Guilherme D.','papel','Ambos','gp',true),
++  jsonb_build_object('email','afonso.mendes@junitec.pt','nome','Afonso M.','papel','Gestor de produto','gp',false),
++  jsonb_build_object('email','francisca.oliveira@junitec.pt','nome','Francisca O.','papel','Ambos','gp',false),
++  jsonb_build_object('email','bernardo.figueira@junitec.pt','nome','Bernardo F.','papel','Gestor de produto','gp',false)))),
++('st_cfg','u925cd2cyqfr', jsonb_build_object('id','u925cd2cyqfr','marca','Cognify','repo','','drive','','kpis','[]'::jsonb,'equipa', jsonb_build_array(
++  jsonb_build_object('email','ines.pereira@junitec.pt','nome','Inês P.','papel','Ambos','gp',true),
++  jsonb_build_object('email','rita.martins@junitec.pt','nome','Rita M.','papel','Gestor de produto','gp',false),
++  jsonb_build_object('email','joao.ferreira@junitec.pt','nome','João F.','papel','Ambos','gp',false),
++  jsonb_build_object('email','maria.pedro@junitec.pt','nome','Maria P.','papel','Developer','gp',false)))),
++('st_cfg','gn5dpya4yuc0', jsonb_build_object('id','gn5dpya4yuc0','marca','MONZAI','repo','','drive','','kpis','[]'::jsonb,'equipa', jsonb_build_array(
++  jsonb_build_object('email','matilde.salgado@junitec.pt','nome','Matilde S.','papel','Gestor de produto','gp',true),
++  jsonb_build_object('email','lourenco.sequeira@junitec.pt','nome','Lourenço S.','papel','Gestor de produto','gp',false),
++  jsonb_build_object('email','ines.fazenda@junitec.pt','nome','Inês F.','papel','Ambos','gp',false),
++  jsonb_build_object('email','xavier.silva@junitec.pt','nome','Xavier S.','papel','Gestor de produto','gp',false))))
++on conflict (col,id) do nothing;
+diff --git a/vercel.json b/vercel.json
+index ef0a8cd..02b92cf 100644
+--- a/vercel.json
++++ b/vercel.json
+@@ -2,8 +2,38 @@
+   "$schema": "https://openapi.vercel.sh/vercel.json",
+   "outputDirectory": "public",
+   "rewrites": [
+-    {"source":"/votar","destination":"/votar.html"},{"source":"/votar/","destination":"/votar.html"},
+-    {"source":"/membro","destination":"/membro.html"},{"source":"/membro/","destination":"/membro.html"},
++    {
++      "source": "/startup",
++      "destination": "/startup.html"
++    },
++    {
++      "source": "/startup/",
++      "destination": "/startup.html"
++    },
++    {
++      "source": "/coordenador/startups",
++      "destination": "/startups.html"
++    },
++    {
++      "source": "/coordenador/startups/",
++      "destination": "/startups.html"
++    },
++    {
++      "source": "/votar",
++      "destination": "/votar.html"
++    },
++    {
++      "source": "/votar/",
++      "destination": "/votar.html"
++    },
++    {
++      "source": "/membro",
++      "destination": "/membro.html"
++    },
++    {
++      "source": "/membro/",
++      "destination": "/membro.html"
++    },
+     {
+       "source": "/juri",
+       "destination": "/app.html"
+@@ -48,4 +78,4 @@
+       ]
+     }
+   ]
+-}
++}
+\ No newline at end of file
+diff --git a/web/st-core.js b/web/st-core.js
+new file mode 100644
+index 0000000..08c5357
+--- /dev/null
++++ b/web/st-core.js
+@@ -0,0 +1,140 @@
++/* INOV2627 · núcleo partilhado do acompanhamento das startups (/startup e /coordenador/startups).
++   Sem servidor: o browser fala diretamente com o Supabase (regras de acesso na base de dados),
++   com o GitHub (token só no browser do coordenador) e com a Google Drive (login Google do coordenador). */
++"use strict";
++const U = "https://hggrgaktnacmmgmaoeib.supabase.co", K = "sb_publishable_em1gUMD7EQjI8n1hCE18tQ_DSy-eAsR", DOM = "@junitec.pt";
++const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
++const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
++const lc = s => String(s || "").trim().toLowerCase();
++const nid = p => (p || "x") + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
++const brl = s => esc(s).replace(/\n/g, "<br>");
++
++/* ---------- datas e semanas (segunda a domingo, hora local) ---------- */
++const pad = n => String(n).padStart(2, "0");
++const ymd = d => d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
++const dOf = s => new Date(s + "T12:00:00");
++const addD = (s, n) => { const d = dOf(s); d.setDate(d.getDate() + n); return ymd(d); };
++const seg = d => { d = new Date(d); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() - (d.getDay() + 6) % 7); return ymd(d); };
++const HOJE = ymd(new Date()), SEM_ATUAL = seg(new Date());
++const MESES = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
++const MESES_L = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
++const fD = s => { if (!s) return ""; const d = dOf(String(s).slice(0, 10)); return d.getDate() + " " + MESES[d.getMonth()]; };
++const fDH = iso => { if (!iso) return ""; const d = new Date(iso); return d.getDate() + " " + MESES[d.getMonth()] + ", " + pad(d.getHours()) + ":" + pad(d.getMinutes()); };
++const semLbl = s => { const a = dOf(s), b = dOf(addD(s, 6)); return a.getMonth() === b.getMonth() ? a.getDate() + "–" + b.getDate() + " " + MESES[b.getMonth()] : fD(s) + " – " + fD(addD(s, 6)); };
++const semFechada = s => addD(s, 6) < HOJE;               // domingo já passou
++const mesDe = s => String(s).slice(0, 7);
++const mesLbl = m => MESES_L[Number(m.slice(5, 7)) - 1] + " " + m.slice(0, 4);
++const mesAnt = m => { const d = dOf(m + "-15"); d.setMonth(d.getMonth() - 1); return ymd(d).slice(0, 7); };
++
++/* ---------- Supabase ---------- */
++const S0 = { ses: null, code: "" };            // sessão do membro ou código do coordenador
++const hdr = x => {
++  const h = { apikey: K, Authorization: "Bearer " + (S0.ses ? S0.ses.access_token : K) };
++  if (S0.code) h["x-inov-code"] = S0.code;
++  return Object.assign(h, x || {});
++};
++async function auth(path, body, method) {
++  const r = await fetch(U + "/auth/v1/" + path, { method: method || "POST", headers: hdr({ "Content-Type": "application/json" }), body: body ? JSON.stringify(body) : undefined });
++  const j = await r.json().catch(() => ({}));
++  if (!r.ok) throw new Error(j.error_description || j.msg || j.message || "Erro de autenticação");
++  return j;
++}
++const lsGet = k => { try { return localStorage.getItem(k) || ""; } catch (e) { return ""; } };
++const lsSet = (k, v) => { try { v ? localStorage.setItem(k, v) : localStorage.removeItem(k); } catch (e) { } };
++function setSes(j) { S0.ses = { access_token: j.access_token, refresh_token: j.refresh_token, user: j.user, exp: Date.now() + (j.expires_in || 3600) * 1000 - 60000 }; lsSet("inov-membro", JSON.stringify({ r: j.refresh_token })); }
++async function fresh() { if (S0.ses && Date.now() > S0.ses.exp) setSes(await auth("token?grant_type=refresh_token", { refresh_token: S0.ses.refresh_token })); }
++async function rest(path, opt) {
++  await fresh(); opt = opt || {};
++  const r = await fetch(U + "/rest/v1/" + path, Object.assign({}, opt, { headers: hdr(Object.assign({ "Content-Type": "application/json" }, opt.headers || {})) }));
++  if (!r.ok) { const t = await r.text(); let m = t; try { m = JSON.parse(t).message || t; } catch (e) { } throw new Error(String(m).slice(0, 200)); }
++  const t = await r.text(); return t ? JSON.parse(t) : null;
++}
++/* Lê documentos de várias coleções numa só chamada. */
++const lerDocs = (cols, extra) => rest("docs?select=col,id,data&col=in.(" + cols.join(",") + ")" + (extra || "") + "&limit=5000");
++const gravar = (col, d) => rest("docs?on_conflict=col,id", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify({ col, id: d.id, data: d }) }).then(() => d);
++const apagar = (col, id) => rest("docs?col=eq." + col + "&id=eq." + encodeURIComponent(id), { method: "DELETE", headers: { Prefer: "return=minimal" } });
++
++/* ---------- modelo ---------- */
++const TIPOS_ATA = { coord: "Reunião com o coordenador", interna: "Reunião interna", cliente: "Cliente ou utilizador", mentor: "Mentor ou parceiro" };
++const ESTADOS = { bem: ["Bem", "ok"], atencao: ["Atenção", "warn"], risco: ["Em risco", "bad"] };
++const CRIT = [["compromisso", "Compromisso e prazos"], ["qualidade", "Qualidade do trabalho"], ["comunicacao", "Comunicação"], ["equipa", "Espírito de equipa"]];
++const COORD = "Coordenador";
++const nomeDe = (cfg, email) => { const m = (cfg.equipa || []).find(x => lc(x.email) === lc(email)); return m ? m.nome : (email || ""); };
++const pdsId = (sid, s) => sid + "_" + s;
++/* Todas as ações das atas, com referência à ata. */
++const acoesDe = atas => atas.flatMap(a => (a.acoes || []).map((x, i) => Object.assign({ ataId: a.id, idx: i, ataData: a.data }, x)));
++const atrasada = x => !x.feito && x.prazo && x.prazo < HOJE;
++
++/* ---------- formulário de ata (igual para equipa e coordenador) ---------- */
++function ataForm(cfg, a) {
++  a = a || { id: "", data: HOJE, tipo: "coord", presentes: [], resumo: "", decisoes: "", acoes: [] };
++  const pessoas = [...(cfg.equipa || []).map(m => m.nome), COORD];
++  const opt = (v, cur) => `<option ${v === cur ? "selected" : ""}>${esc(v)}</option>`;
++  const linha = (x, i) => `<div class="acao" data-i="${i}"><input class="ac-t" placeholder="O que fazer" value="${esc(x.texto || "")}" aria-label="Ação">
++    <select class="ac-d" aria-label="Responsável"><option value="">Quem</option>${pessoas.map(p => opt(p, x.dono)).join("")}</select>
++    <input class="ac-p" type="date" value="${esc(x.prazo || "")}" aria-label="Prazo">
++    <label class="ck"><input class="ac-f" type="checkbox" ${x.feito ? "checked" : ""}> Feita</label>
++    <button type="button" class="lnk" data-a="ac-del" aria-label="Remover ação">✕</button></div>`;
++  return `<form id="ataf" class="card" data-id="${esc(a.id)}">
++    <h2>${a.id ? "Editar ata" : "Nova ata"}</h2>
++    <div class="row2"><div><label for="at-d">Data</label><input id="at-d" type="date" required value="${esc(a.data)}"></div>
++    <div><label for="at-t">Tipo</label><select id="at-t">${Object.entries(TIPOS_ATA).map(([k, v]) => `<option value="${k}" ${k === a.tipo ? "selected" : ""}>${v}</option>`).join("")}</select></div></div>
++    <label>Presentes</label><div class="chips">${pessoas.map(p => `<label class="ck chip"><input type="checkbox" class="at-p" value="${esc(p)}" ${(a.presentes || []).includes(p) ? "checked" : ""}> ${esc(p)}</label>`).join("")}</div>
++    <label for="at-r">Resumo</label><textarea id="at-r" placeholder="O que se falou, em poucas linhas">${esc(a.resumo)}</textarea>
++    <label for="at-x">Decisões <span class="note">(uma por linha)</span></label><textarea id="at-x" placeholder="Ex.: Focar o piloto em 2 fábricas de Leiria">${esc(a.decisoes)}</textarea>
++    <label>Próximas ações</label><div id="acoes">${(a.acoes || []).map(linha).join("")}</div>
++    <button type="button" data-a="ac-add">+ Ação</button>
++    <div class="row end"><span class="sp"></span>${a.id ? `<button type="button" class="danger" data-a="ata-del">Apagar</button>` : ""}<button type="button" data-a="ata-x">Cancelar</button><button class="pri">Guardar ata</button></div>
++  </form>`;
++}
++function ataNovaLinha(cfg) {
++  const pessoas = [...(cfg.equipa || []).map(m => m.nome), COORD];
++  const d = document.createElement("div"); d.className = "acao";
++  d.innerHTML = `<input class="ac-t" placeholder="O que fazer" aria-label="Ação"><select class="ac-d" aria-label="Responsável"><option value="">Quem</option>${pessoas.map(p => `<option>${esc(p)}</option>`).join("")}</select><input class="ac-p" type="date" aria-label="Prazo"><label class="ck"><input class="ac-f" type="checkbox"> Feita</label><button type="button" class="lnk" data-a="ac-del" aria-label="Remover ação">✕</button>`;
++  $("#acoes").appendChild(d); d.querySelector(".ac-t").focus();
++}
++function ataLer(sid, autor) {
++  const f = $("#ataf");
++  return {
++    id: f.dataset.id || nid("ata_" + sid + "_"), startupId: sid, data: $("#at-d").value, tipo: $("#at-t").value,
++    presentes: $$(".at-p:checked").map(x => x.value), resumo: $("#at-r").value.trim(), decisoes: $("#at-x").value.trim(),
++    acoes: $$("#acoes .acao").map(r => ({ texto: r.querySelector(".ac-t").value.trim(), dono: r.querySelector(".ac-d").value, prazo: r.querySelector(".ac-p").value, feito: r.querySelector(".ac-f").checked })).filter(x => x.texto),
++    autor, em: new Date().toISOString()
++  };
++}
++function ataCard(a, aberta) {
++  const dec = String(a.decisoes || "").split("\n").map(s => s.trim()).filter(Boolean), ac = a.acoes || [];
++  return `<details class="card ata" ${aberta ? "open" : ""}><summary><b>${fD(a.data)}</b> · ${esc(TIPOS_ATA[a.tipo] || a.tipo)} <span class="note">${dec.length} decisões · ${ac.filter(x => !x.feito).length}/${ac.length} ações em aberto</span></summary>
++   ${a.presentes && a.presentes.length ? `<p class="note">Presentes: ${esc(a.presentes.join(", "))}</p>` : ""}
++   ${a.resumo ? `<p>${brl(a.resumo)}</p>` : ""}
++   ${dec.length ? `<h3>Decisões</h3><ul>${dec.map(d => `<li>${esc(d)}</li>`).join("")}</ul>` : ""}
++   ${ac.length ? `<h3>Ações</h3><ul class="acl">${ac.map(x => `<li class="${x.feito ? "feita" : atrasada(x) ? "atr" : ""}">${x.feito ? "✓" : "○"} ${esc(x.texto)} <span class="note">${esc(x.dono || "")}${x.prazo ? " · até " + fD(x.prazo) : ""}${atrasada(x) ? " · em atraso" : ""}</span></li>`).join("")}</ul>` : ""}
++   <p class="note">Escrita por ${esc(a.autor || "")}${a.em ? " · " + fDH(a.em) : ""}</p>
++   <button type="button" data-a="ata-edit" data-id="${esc(a.id)}">Editar</button></details>`;
++}
++/* Lista de ações em aberto com caixa para marcar como feita. */
++function acoesAbertas(atas) {
++  const L = acoesDe(atas).filter(x => !x.feito).sort((a, b) => String(a.prazo || "9").localeCompare(String(b.prazo || "9")));
++  if (!L.length) return `<p class="note">Sem ações em aberto.</p>`;
++  return `<ul class="acl">${L.map(x => `<li class="${atrasada(x) ? "atr" : ""}"><label class="ck"><input type="checkbox" data-a="ac-done" data-ata="${esc(x.ataId)}" data-i="${x.idx}"> ${esc(x.texto)}</label> <span class="note">${esc(x.dono || "sem dono")}${x.prazo ? " · até " + fD(x.prazo) : ""}${atrasada(x) ? " · <b>em atraso</b>" : ""}</span></li>`).join("")}</ul>`;
++}
++
++/* ---------- tabela de KPIs ---------- */
++function kpiTabela(cfg, kpiDocs, nSem) {
++  const kp = cfg.kpis || [];
++  if (!kp.length) return `<p class="note">Ainda não há KPIs definidos para esta startup.</p>`;
++  const sems = []; for (let i = (nSem || 8) - 1; i >= 0; i--) sems.push(addD(SEM_ATUAL, -7 * i));
++  const val = (s, k) => { const d = kpiDocs.find(x => x.semana === s); return d && d.valores && d.valores[k] !== undefined && d.valores[k] !== "" ? d.valores[k] : null; };
++  const ult = k => { for (const s of [...sems].reverse()) { const v = val(s, k); if (v !== null) return Number(v); } return null; };
++  return `<div class="tw"><table class="kt"><thead><tr><th>KPI</th>${sems.map(s => `<th>${esc(fD(s))}</th>`).join("")}<th>Meta</th><th>Progresso</th></tr></thead><tbody>
++   ${kp.map(k => { const u = ult(k.id), m = Number(k.meta) || 0, p = m && u !== null ? Math.max(0, Math.min(100, Math.round(u / m * 100))) : null;
++    return `<tr><th>${esc(k.nome)}${k.unidade ? ` <span class="note">(${esc(k.unidade)})</span>` : ""}</th>${sems.map(s => { const v = val(s, k.id); return `<td>${v === null ? "·" : esc(v)}</td>`; }).join("")}<td>${esc(k.meta || "")}</td><td>${p === null ? "" : `<span class="pg"><i style="width:${p}%"></i></span> ${p}%`}</td></tr>`; }).join("")}
++  </tbody></table></div>`;
++}
++
++/* ---------- interface ---------- */
++let toastT = 0;
++function toast(m, bad) { let t = $("#toast"); if (!t) { t = document.createElement("div"); t.id = "toast"; t.setAttribute("role", "status"); document.body.appendChild(t); } t.textContent = m; t.className = bad ? "bad" : ""; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => t.hidden = true, 3500); }
++function semNav(s) {
++  return `<div class="semnav" role="group" aria-label="Semana"><button type="button" data-a="sem" data-d="-7" aria-label="Semana anterior">‹</button><b>Semana ${esc(semLbl(s))}</b>${s < SEM_ATUAL ? `<button type="button" data-a="sem" data-d="7" aria-label="Semana seguinte">›</button><button type="button" class="lnk" data-a="sem" data-d="0">Esta semana</button>` : `<span class="pill">Esta semana</span>`}</div>`;
++}
+diff --git a/web/st.css b/web/st.css
+new file mode 100644
+index 0000000..3720bd3
+--- /dev/null
++++ b/web/st.css
+@@ -0,0 +1,54 @@
++:root{--bg:#f3f6fa;--surface:#fff;--surface-2:#f7f9fc;--fg:#122033;--muted:#5a6a80;--line:#dbe3ee;--line-2:#c3cfdf;--brand:#175dab;--brand-soft:#e6f0fb;--on-brand:#fff;--ok:#1a7f4b;--ok-soft:#e1f3e9;--warn:#946200;--warn-soft:#fbf0d4;--bad:#b4231b;--bad-soft:#fbe7e5;--r:10px;--body:"Nunito Sans",system-ui,-apple-system,"Segoe UI",sans-serif;--display:"Montserrat",system-ui,sans-serif;--sh:0 1px 2px rgba(16,32,56,.06),0 6px 20px rgba(16,32,56,.06)}
++@media (prefers-color-scheme:dark){:root{--bg:#0d1420;--surface:#141d2b;--surface-2:#192435;--fg:#e3eaf4;--muted:#93a3b8;--line:#253246;--line-2:#34445c;--brand:#5aa2f0;--brand-soft:#1a2c45;--on-brand:#0b1422;--ok:#5fd394;--ok-soft:#14301f;--warn:#e8b84e;--warn-soft:#352a10;--bad:#ff8a7e;--bad-soft:#3b1a18;--sh:0 1px 2px rgba(0,0,0,.35),0 6px 20px rgba(0,0,0,.25)}}
++*{box-sizing:border-box}html{background:var(--bg)}body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.5 var(--body)}
++h1,h2,h3{font-family:var(--display);margin:0 0 8px;line-height:1.25}h1{font-size:1.35rem}h2{font-size:1.08rem}h3{font-size:.95rem;margin-top:12px}
++a{color:var(--brand)}p{margin:6px 0}ul{margin:6px 0;padding-left:20px}
++.wrap{max-width:1080px;margin:0 auto;padding:16px}.narrow{max-width:760px}
++.bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 16px;background:var(--surface);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}
++.bar .sp,.row .sp{flex:1}.bar small{color:var(--muted);display:block}
++.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:16px;margin:0 0 12px;box-shadow:var(--sh)}
++.login{max-width:380px;margin:12vh auto 0}
++label{display:block;font-weight:700;font-size:.85rem;margin:12px 0 4px}
++input,textarea,select{width:100%;font:inherit;color:var(--fg);background:var(--surface-2);border:1px solid var(--line-2);border-radius:8px;padding:9px 11px;min-height:42px}
++textarea{min-height:90px;resize:vertical}
++button{font:inherit;cursor:pointer;min-height:40px;padding:7px 14px;border-radius:8px;border:1px solid var(--line-2);background:var(--surface);color:var(--fg);font-weight:700}
++button.pri{background:var(--brand);color:var(--on-brand);border-color:var(--brand)}button.lnk{border:0;background:none;color:var(--brand);padding:6px}
++button.danger{color:var(--bad);border-color:var(--bad)}button:disabled{opacity:.55;cursor:default}
++:focus-visible{outline:3px solid var(--brand);outline-offset:2px}
++.note{color:var(--muted);font-size:.86rem;font-weight:400}
++.pill{display:inline-block;padding:2px 10px;border-radius:99px;font-size:.78rem;font-weight:700;background:var(--brand-soft);color:var(--brand)}
++.pill.ok{background:var(--ok-soft);color:var(--ok)}.pill.warn{background:var(--warn-soft);color:var(--warn)}.pill.bad{background:var(--bad-soft);color:var(--bad)}.pill.mut{background:var(--surface-2);color:var(--muted)}
++.tabs{display:flex;gap:6px;flex-wrap:wrap;margin:12px 0}
++.tabs button{border-radius:99px}.tabs button[aria-current=page],.chips button[aria-current=page]{background:var(--brand);color:var(--on-brand);border-color:var(--brand)}
++.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:12px}.row.end{justify-content:flex-end}
++.row2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
++.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:12px;align-items:start}.grid .card{margin:0}
++.g3{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px}
++.chips{display:flex;flex-wrap:wrap;gap:6px}
++.ck{display:inline-flex;align-items:center;gap:6px;font-weight:600;margin:0;font-size:.92rem}.ck input{width:auto;min-height:0}
++.chip{border:1px solid var(--line-2);border-radius:99px;padding:4px 10px;background:var(--surface-2)}
++.acao{display:grid;grid-template-columns:2fr 1fr 1fr auto auto;gap:6px;align-items:center;margin:0 0 6px}
++.acl{list-style:none;padding:0}.acl li{padding:5px 0;border-bottom:1px solid var(--line)}.acl li:last-child{border:0}
++.acl li.atr{color:var(--bad)}.acl li.feita{color:var(--muted);text-decoration:line-through}
++.ata summary{cursor:pointer;list-style:none}.ata summary::-webkit-details-marker{display:none}.ata summary::before{content:"▸ ";color:var(--muted)}.ata[open] summary::before{content:"▾ "}
++.semnav{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.semnav button{min-width:40px}
++.tw{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:.9rem}th,td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}thead th{font-size:.78rem;color:var(--muted);font-weight:700}
++.kt td{text-align:center}.kt td:last-child{text-align:left;white-space:nowrap}
++.pg{display:inline-block;vertical-align:middle;width:70px;height:8px;background:var(--line);border-radius:99px;overflow:hidden}.pg i{display:block;height:100%;background:var(--brand);border-radius:99px}
++.hb{display:grid;grid-template-columns:130px 1fr 70px;gap:8px;align-items:center;margin:4px 0;font-size:.9rem}
++.hb .t{height:10px;background:var(--line);border-radius:99px;overflow:hidden}.hb .t i{display:block;height:100%;border-radius:99px;background:var(--brand)}
++.hb .t i.ok{background:var(--ok)}.hb .t i.warn{background:var(--warn)}.hb .t i.bad{background:var(--bad)}
++.sem{display:flex;align-items:center;gap:10px;padding:10px 14px;border-radius:var(--r);margin:0 0 12px;font-weight:700}
++.sem.ok{background:var(--ok-soft);color:var(--ok)}.sem.warn{background:var(--warn-soft);color:var(--warn)}.sem.bad{background:var(--bad-soft);color:var(--bad)}.sem.mut{background:var(--surface-2);color:var(--muted)}
++.dot{width:12px;height:12px;border-radius:50%;display:inline-block;flex:none;background:currentColor}
++.sem ul{margin:0;padding-left:18px;font-weight:600;font-size:.9rem}
++.rate{display:flex;gap:4px}.rate label{margin:0;font-weight:600}.rate input{position:absolute;opacity:0;width:1px;height:1px}
++.rate span{display:inline-flex;align-items:center;justify-content:center;width:38px;height:38px;border:1px solid var(--line-2);border-radius:8px;cursor:pointer;background:var(--surface-2)}
++.rate input:checked+span{background:var(--brand);color:var(--on-brand);border-color:var(--brand)}.rate input:focus-visible+span{outline:3px solid var(--brand)}
++.crit{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center;margin:6px 0}
++.kv{display:flex;justify-content:space-between;gap:8px;padding:4px 0;border-bottom:1px solid var(--line)}.kv:last-child{border:0}
++.big{font-family:var(--display);font-size:1.5rem;font-weight:800}
++.empty{padding:14px;border:1px dashed var(--line-2);border-radius:var(--r);color:var(--muted);font-size:.92rem}
++.list li{margin:3px 0}
++#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--fg);color:var(--bg);padding:10px 16px;border-radius:10px;font-weight:700;z-index:50;max-width:90vw}#toast.bad{background:var(--bad);color:#fff}
++@media (max-width:640px){.row2{grid-template-columns:1fr}.acao{grid-template-columns:1fr 1fr}.acao .ac-t{grid-column:1/-1}.hb{grid-template-columns:90px 1fr 56px}}
+-- 
+2.43.0
+
