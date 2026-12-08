@@ -52,3 +52,18 @@ button.danger{color:var(--bad);border-color:var(--bad)}button:disabled{opacity:.
 .list li{margin:3px 0}
 #toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--fg);color:var(--bg);padding:10px 16px;border-radius:10px;font-weight:700;z-index:50;max-width:90vw}#toast.bad{background:var(--bad);color:#fff}
 @media (max-width:640px){.row2{grid-template-columns:1fr}.acao{grid-template-columns:1fr 1fr}.acao .ac-t{grid-column:1/-1}.hb{grid-template-columns:90px 1fr 56px}}
+
+/* folhas de cálculo e módulos novos */
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin:10px 0}
+.tl{background:var(--surface-2);border:1px solid var(--line);border-radius:var(--r);padding:10px 12px}.tv{font-family:var(--display);font-weight:800;font-size:1.25rem}.tn{font-weight:700;font-size:.82rem}.tl .note{font-size:.76rem;line-height:1.3}
+.sheet{border-collapse:separate;border-spacing:0;font-size:.88rem}.sheet th,.sheet td{padding:2px 3px;border:1px solid var(--line);vertical-align:middle;background:var(--surface)}.sheet thead th{background:var(--surface-2);text-align:center;white-space:nowrap;padding:6px}
+.sheet th.s1{position:sticky;left:0;z-index:1;min-width:150px;text-align:left;background:var(--surface-2)}.sheet tr.cur td,.sheet tr.cur th{background:var(--brand-soft)}.sheet th.cur{background:var(--brand-soft);color:var(--brand)}
+.c{min-height:32px;padding:4px 6px;border-radius:4px;border:1px solid transparent;background:transparent;width:100%;min-width:64px}.c:hover{border-color:var(--line-2)}.c:focus{background:var(--surface);border-color:var(--brand)}
+.c.n{width:70px;min-width:70px;text-align:right}.c.nm{min-width:150px;font-weight:700}.c.wd{min-width:220px}select.c{min-width:120px}input[type=date].c{min-width:130px}
+.sheet td.ctr{text-align:center}.sheet td.ctr input{width:auto;min-height:0}.sheet td.kc{white-space:nowrap;text-align:left;padding:2px 8px}
+.steps{display:flex;gap:6px;flex-wrap:wrap}.steps button{border-radius:99px;font-weight:600}.steps button.done{background:var(--ok-soft);color:var(--ok);border-color:var(--ok)}.steps button.cur{background:var(--brand);color:var(--on-brand);border-color:var(--brand)}
+ul.fb{padding-left:18px}ul.fb li{margin:6px 0;white-space:pre-line}
+.acl li .c{display:inline-block;width:auto}.acl li .c.wd{width:calc(100% - 110px)}
+
+.c[readonly]{opacity:.65;cursor:not-allowed}
+.c.bx{border:1px solid var(--line-2);background:var(--surface-2);border-radius:8px;padding:10px 12px;min-height:44px;width:100%}

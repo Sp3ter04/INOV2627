@@ -1,5 +1,5 @@
 // Testa /startup (equipa) e /coordenador/startups (coordenador) com um Supabase e um GitHub simulados.
-// Simula as regras de acesso de supabase/migrations/003_startups.sql.
+// Simula as regras de acesso de supabase/migrations/003, 004 e 005.
 import {chromium} from "/home/claude/.npm-global/lib/node_modules/playwright/index.mjs";
 import path from "path";
 const ROOT=path.resolve(path.dirname(new URL(import.meta.url).pathname),"..");
@@ -18,11 +18,21 @@ put("st_eval",{id:"s1_sd",startupId:"s1",evento:"sd",nome:"Selection Day",data:"
 put("st_eval",{id:"s2_sd",startupId:"s2",evento:"sd",nome:"Selection Day",data:"2026-11-27",media:3.3,n:9,criterios:{problema:{media:3.1,n:9}},pitch:{},comentarios:["segredo da Cognify"]});
 put("st_aval",{id:"av_outra",startupId:"s1",mes:"2026-12",email:"afonso.mendes@junitec.pt",alvo:"guilherme.delgado@junitec.pt",notas:{compromisso:2},melhorar:"segredo do Afonso"});
 put("st_atas",{id:"ata_s2",startupId:"s2",data:"2026-12-01",tipo:"interna",acoes:[],resumo:"ata secreta da Cognify"});
+const monday=()=>{const d=new Date();d.setHours(12,0,0,0);d.setDate(d.getDate()-(d.getDay()+6)%7);const p=n=>String(n).padStart(2,"0");return d.getFullYear()+"-"+p(d.getMonth()+1)+"-"+p(d.getDate());};
+const SEM=monday();
+{const c=store.get("st_cfg/s1").data;c.equipa[0].github="gdelgado";c.equipa[0].papel="Gestor de produto";c.drive="https://drive.google.com/drive/folders/abcdefghijklmnop";c.googleClientId="teste.apps.googleusercontent.com";}
+put("st_horas",{id:"s1_"+SEM,startupId:"s1",semana:SEM,rows:[{email:"guilherme.delgado@junitec.pt",dia:SEM,horas:9,tarefa:"Landing page"},{email:"afonso.mendes@junitec.pt",dia:SEM,horas:4,tarefa:""}]});
+put("st_prop",{id:"pr1",startupId:"s1",campo:"site",valor:"https://forja.pt",motivo:"já compramos o domínio",email:"afonso.mendes@junitec.pt",nome:"Afonso M.",estado:"pendente",em:new Date().toISOString()});
 const tokEmail=t=>t&&t.startsWith("tok-")?t.slice(4):null;
 const naSt=(em,sid)=>{const c=store.get("st_cfg/"+sid);return !!(em&&c&&c.data.equipa.some(m=>m.email===em));};
+const gpSt=(em,sid)=>{const c=store.get("st_cfg/"+sid);return !!(em&&c&&c.data.equipa.some(m=>m.email===em&&m.gp));};
 const pode=(r,em,coord,acao)=>{if(coord)return true;if(!em)return false;
   if(r.col==="st_cfg")return acao==="r"&&naSt(em,r.id);
-  if(["st_pds","st_atas","st_kpi"].includes(r.col))return naSt(em,r.data.startupId);
+  if(["st_atas","st_kpi"].includes(r.col))return naSt(em,r.data.startupId);
+  if(r.col==="st_pds")return acao==="r"?naSt(em,r.data.startupId):gpSt(em,r.data.startupId);
+  if(r.col==="st_pdsm")return acao==="r"?naSt(em,r.data.startupId):(r.data.email===em&&naSt(em,r.data.startupId));
+  if(r.col==="st_prop")return acao==="r"?naSt(em,r.data.startupId):(gpSt(em,r.data.startupId)||(r.data.email===em&&r.data.estado==="pendente"&&naSt(em,r.data.startupId)));
+  if(r.col==="st_horas")return acao==="r"&&naSt(em,r.data.startupId);
   if(["st_def","st_orc","st_com"].includes(r.col))return naSt(em,r.data.startupId);
   if(r.col==="st_eval")return acao==="r"&&naSt(em,r.data.startupId);
   if(r.col==="st_aval")return r.data.email===em&&(acao==="r"||naSt(em,r.data.startupId));
@@ -57,13 +67,15 @@ function ghHandle(route){const u=new URL(route.request().url());ghCalls.push(u.p
   if(u.pathname.endsWith("/commits"))return route.fulfill({json:[{author:{login:"gdelgado"},commit:{author:{name:"G"}}},{author:null,commit:{author:{name:"Afonso"}}}]});
   return route.fulfill({status:404,json:{}});}
 const b=await chromium.launch();
-async function open(pathname,{code,w,gh}={}){
+async function open(pathname,{code,w,gh,g}={}){
   const c=await b.newContext({viewport:{width:w||1150,height:900}});
   await c.route(/supabase\.co/,handle);await c.route(/api\.github\.com/,ghHandle);await c.route(/accounts\.google\.com/,r=>r.abort());
+  await c.route(/www\.googleapis\.com\/drive/,r=>{const n=new Date().toISOString();r.fulfill({json:{files:[{id:"f1",name:"Pitch.pptx",mimeType:"application/vnd.google-apps.presentation",modifiedTime:n,createdTime:n,lastModifyingUser:{displayName:"Guilherme Delgado"},webViewLink:"https://docs.google.com/x"}]}});});
   await c.route(/^http:\/\/inov\.test\//,r=>{const u=new URL(r.request().url());let f=u.pathname==="/startup"?"startup.html":u.pathname==="/coordenador/startups"?"startups.html":u.pathname.slice(1);
     const ct=f.endsWith(".css")?"text/css":f.endsWith(".js")?"application/javascript":"text/html";return r.fulfill({path:ROOT+"/public/"+f,contentType:ct});});
   const p=await c.newPage();p.errs=[];p.on("pageerror",e=>p.errs.push(e.message));p.on("console",m=>{if(m.type()==="error")p.errs.push(m.text());});
   if(code)await c.addInitScript(`localStorage.setItem("inov-coord-code",${JSON.stringify(code)})`);
+  if(g)await c.addInitScript(`sessionStorage.setItem("inov-gtok",JSON.stringify({t:"gtok",e:Date.now()+3600000}))`);
   if(gh)await c.addInitScript(`localStorage.setItem("inov-gh-token","ghp_teste")`);
   await p.goto("http://inov.test"+pathname);await W(700);return p;
 }
@@ -74,8 +86,22 @@ const M=await open("/startup",{w:390});
 await M.fill("#em","guilherme.delgado");await M.fill("#pw","senha-boa-1");await M.click("#lf button");await W(800);
 ok((await M.locator("h1").first().textContent()).includes("Forja"),"membro vê a sua startup");
 ok(!(await M.content()).includes("ata secreta"),"não vê atas de outra startup");
-await M.check('input[name=estado][value=atencao]');await M.fill("#p-f","10 entrevistas");await M.fill("#p-b","Falta acesso a obras");await M.click("#pdsf button.pri");await W(500);
-ok(data("st_pds").some(d=>d.startupId==="s1"&&d.feito==="10 entrevistas"&&d.estado==="atencao"),"PDS gravado");
+ok((await M.locator(".card h2").first().textContent()).includes("Guilherme")&&(await M.content()).includes("Gestor de projeto"),"abre em «Eu» e o GP aparece como gestor de projeto");
+ok(!(await M.locator("body").innerText()).includes("Gestor de produto"),"já não há «gestor de produto»");
+ok((await M.content()).includes("9 h")&&(await M.content()).includes("Landing page"),"Eu: as minhas horas da semana");
+await M.fill("#m-p-f","10 entrevistas");await M.fill("#m-p-b","Falta acesso a obras");await M.click("#pdsmf button.pri");await W(500);
+await M.click('button[data-wc=ext]');await W(900);
+ok((await M.content()).includes("Login com Google")&&ghCalls.length>0,"Eu: o meu GitHub mostra o meu PR");
+ok(data("st_pdsm").some(d=>d.startupId==="s1"&&d.email==="guilherme.delgado@junitec.pt"&&d.feito==="10 entrevistas"),"PDS individual gravado");
+ok(await M.locator("h2",{hasText:"Para aprovar"}).count()===1&&(await M.locator("body").innerText()).includes("https://forja.pt"),"GP vê a proposta por aprovar");
+await M.click('[data-a=prop-ok][data-id=pr1]');await W(700);
+ok(data("st_def").find(d=>d.startupId==="s1").site==="https://forja.pt"&&data("st_prop").find(d=>d.id==="pr1").estado==="aprovada","GP aprova e a alteração é aplicada");
+await M.click('[data-a=tab][data-t=semana]');await W(300);
+await M.click('[data-a=juntar]');await W(200);
+ok((await M.inputValue("#p-f")).includes("Guilherme: 10 entrevistas"),"GP junta os PDS dos membros");
+await M.check('input[name=estado][value=atencao]');await M.click("#pdsf button.pri");await W(500);
+ok(data("st_pds").some(d=>d.startupId==="s1"&&d.feito.includes("10 entrevistas")&&d.estado==="atencao"),"PDS da startup gravado pelo GP");
+ok((await M.content()).includes("13 h"),"Semana: horas da equipa");
 await M.click('[data-a=tab][data-t=kpis]');await W(300);
 await M.locator('tr[data-k=k1] input[data-w=kval]').last().fill("7");await M.keyboard.press("Tab");await W(1200);
 ok(data("st_kpi").some(d=>d.valores&&Number(d.valores.k1)===7),"KPI da semana gravado na folha");
@@ -112,6 +138,7 @@ await M.click('[data-a=tab][data-t=comercial]');await W(300);
 await M.click('[data-a=tab][data-t=orcamento]');await W(300);await M.click('[data-a=tab][data-t=semana]');await W(300);
 await M.screenshot({path:"/tmp/st_membro.png",fullPage:true});
 
+ghCalls.length=0;
 // 2. Coordenador
 const C=await open("/coordenador/startups",{code:CODE,gh:true});
 await W(800);
@@ -123,6 +150,7 @@ ok(ghCalls.length===0,"GitHub não é chamado sem carregar no botão");
 await C.click('[data-a=recarregar]');await W(900);
 const html=await C.content();
 ok(html.includes("10 entrevistas"),"coordenador vê o PDS");
+ok(html.includes("PDS individuais"),"coordenador vê os PDS individuais");
 ok(html.includes("Login com Google")&&!html.includes("PR antigo"),"PRs da semana do GitHub (só desta semana)");
 ok(ghCalls.some(x=>x.includes("[token]")),"pedido ao GitHub leva o token");
 ok(html.includes("O que mudou")&&html.includes("1 PRs")||html.includes("PRs"),"resumo do que mudou");
@@ -137,6 +165,7 @@ await C.click('[data-a=view][data-v=membros]');await W(300);
 const rb=C.locator('[data-a=reset][data-e="afonso.mendes@junitec.pt"]');await rb.click();await W(100);ok(resets.length===0,"repor pede confirmação");
 await rb.click();await W(500);ok(resets.includes("afonso.mendes@junitec.pt"),"repor palavra-passe chamou a função");
 await C.click('[data-a=view][data-v=defs]');await W(300);
+ok((await C.locator('form.cfgf[data-id=s1] .e-p').first().inputValue())==="Gestor de projeto","definições: papel «Gestor de projeto»");
 await C.locator('form.cfgf[data-id=s2] button.pri').click();await W(500);
 ok(data("st_cfg").find(c=>c.id==="s2").marca==="Cognify","definições guardadas");
 ok(data("st_cfg").find(c=>c.id==="s2").equipa[0].gp===true,"definições mantêm o GP");
@@ -166,6 +195,28 @@ await A.fill("#em","afonso.mendes");await A.fill("#pw","junitec1234");await A.cl
 ok(await A.locator("#cf").count()===1,"após reposição pede nova palavra-passe");
 await A.fill("#n1","nova-senha-9");await A.fill("#n2","nova-senha-9");await A.click("#cf button");await W(700);
 ok(pw["afonso.mendes@junitec.pt"]==="nova-senha-9"&&(await A.locator("h1").first().textContent()).includes("Forja"),"muda e entra na startup");
+// 3b. Afonso é developer: propõe, não aprova, não escreve o PDS da startup
+ok(await A.locator("#propf").count()===1&&await A.locator("h2",{hasText:"Para aprovar"}).count()===0,"developer vê «Propor ao GP» e não «Para aprovar»");
+ok((await A.content()).includes("Entrar com Google para ver os ficheiros"),"Eu: a Drive pede o login Google");
+await A.selectOption("#pp-c","nome");await A.fill("#pp-v","Forja Labs");await A.click("#propf button.pri");await W(500);
+ok(data("st_prop").some(d=>d.campo==="nome"&&d.valor==="Forja Labs"&&d.estado==="pendente"&&d.email==="afonso.mendes@junitec.pt"),"developer propõe o novo nome ao GP");
+const selfOk=await A.evaluate(async()=>{try{await gravar("st_prop",Object.assign({},st.prop.find(x=>x.campo==="nome"),{estado:"aprovada"}));return "gravou";}catch(e){return "bloqueado";}});
+ok(selfOk==="bloqueado","developer não aprova a própria proposta");
+const pdsOk=await A.evaluate(async()=>{try{await gravar("st_pds",{id:"s1_y",startupId:"s1",feito:"x"});return "gravou";}catch(e){return "bloqueado";}});
+ok(pdsOk==="bloqueado","developer não escreve o PDS da startup");
+const pmOk=await A.evaluate(async()=>{try{await gravar("st_pdsm",{id:"s1_z",startupId:"s1",email:"guilherme.delgado@junitec.pt",feito:"x"});return "gravou";}catch(e){return "bloqueado";}});
+ok(pmOk==="bloqueado","developer não escreve o PDS individual de outra pessoa");
+await A.click('[data-a=tab][data-t=semana]');await W(300);
+ok(await A.locator("#pdsf").count()===0&&(await A.content()).includes("10 entrevistas"),"developer lê o PDS juntado e não o edita");
+await A.click('[data-a=tab][data-t=equipa]');await W(300);
+ok(await A.locator('input[data-f=site][readonly]').count()===1&&await A.locator('input[data-w=fn][readonly]').count()===6,"developer só edita a sua linha e não o site");
+const aErr=A.errs.filter(e=>!/403/.test(e));ok(aErr.length===0,"sem erros JS (developer; os 403 são as escritas bloqueadas de propósito)",aErr.join(" | "));
+// 3c. Drive com login Google simulado
+const G=await open("/startup",{w:390,g:true});
+await G.fill("#em","guilherme.delgado");await G.fill("#pw","senha-boa-1");await G.click("#lf button");await W(800);
+await G.click('button[data-wc=ext]');await W(900);
+ok((await G.content()).includes("Pitch.pptx")&&(await G.content()).includes("ficheiros teus"),"Eu: os meus ficheiros da Drive");
+ok(G.errs.length===0,"sem erros JS (Drive)",G.errs.join(" | "));
 // 4. Membro sem startup? (Rita está na Cognify) e não escreve na Forja
 const R=await open("/startup",{w:390});
 await R.fill("#em","rita.martins");await R.fill("#pw","senha-boa-1");await R.click("#lf button");await W(600);

@@ -138,3 +138,42 @@ function toast(m, bad) { let t = $("#toast"); if (!t) { t = document.createEleme
 function semNav(s) {
   return `<div class="semnav" role="group" aria-label="Semana"><button type="button" data-a="sem" data-d="-7" aria-label="Semana anterior">‹</button><b>Semana ${esc(semLbl(s))}</b>${s < SEM_ATUAL ? `<button type="button" data-a="sem" data-d="7" aria-label="Semana seguinte">›</button><button type="button" class="lnk" data-a="sem" data-d="0">Esta semana</button>` : `<span class="pill">Esta semana</span>`}</div>`;
 }
+
+/* ---------- Google Drive (login Google de quem consulta, só leitura de metadados) ---------- */
+const G = { cid: () => "" };      // cada página diz onde está o Client ID
+let gTok = null; try { const g = JSON.parse(sessionStorage.getItem("inov-gtok") || "null"); if (g && g.e > Date.now()) gTok = g.t; } catch (x) { }
+const pastaDe = s => { s = String(s || ""); const m = s.match(/folders\/([\w-]{10,})/) || s.match(/[?&]id=([\w-]{10,})/); return m ? m[1] : (/^[\w-]{10,}$/.test(s.trim()) ? s.trim() : ""); };
+function gLoad() { return new Promise((ok, ko) => { if (window.google && google.accounts) return ok(); const s = document.createElement("script"); s.src = "https://accounts.google.com/gsi/client"; s.onload = ok; s.onerror = () => ko(new Error("Não foi possível carregar o login Google.")); document.head.appendChild(s); }); }
+async function gLogin() {
+  const cid = G.cid(); if (!cid) throw new Error("O coordenador ainda não ligou o login Google (Client ID em Definições).");
+  await gLoad();
+  return new Promise((ok, ko) => google.accounts.oauth2.initTokenClient({ client_id: cid, scope: "https://www.googleapis.com/auth/drive.metadata.readonly", callback: r => { if (r.error) return ko(new Error(r.error)); gTok = r.access_token; try { sessionStorage.setItem("inov-gtok", JSON.stringify({ t: gTok, e: Date.now() + (Number(r.expires_in) - 60) * 1000 })); } catch (x) { } ok(); } }).requestAccessToken());
+}
+async function gd(q, tok) {
+  const p = new URLSearchParams({ q, pageSize: "1000", supportsAllDrives: "true", includeItemsFromAllDrives: "true", fields: "nextPageToken,files(id,name,mimeType,modifiedTime,createdTime,lastModifyingUser(displayName),webViewLink)" });
+  if (tok) p.set("pageToken", tok);
+  const r = await fetch("https://www.googleapis.com/drive/v3/files?" + p, { headers: { Authorization: "Bearer " + gTok } });
+  if (r.status === 401) { gTok = null; sessionStorage.removeItem("inov-gtok"); throw new Error("A sessão Google expirou. Entra outra vez."); }
+  if (r.status === 404) throw new Error("Pasta não encontrada ou sem acesso. Pede à equipa para partilhar a pasta contigo.");
+  if (!r.ok) throw new Error("Drive respondeu " + r.status);
+  return r.json();
+}
+async function driveSemana(folder, s) {
+  const de = new Date(s + "T00:00:00"), ate = new Date(addD(s, 7) + "T00:00:00"), out = [], fila = [folder], vistos = new Set();
+  while (fila.length && vistos.size < 60) {          // percorre subpastas (até 60 pastas)
+    const id = fila.shift(); if (vistos.has(id)) continue; vistos.add(id);
+    let tok = ""; do { const j = await gd(`'${id}' in parents and trashed=false`, tok); tok = j.nextPageToken;
+      (j.files || []).forEach(f => { if (f.mimeType === "application/vnd.google-apps.folder") fila.push(f.id); else { const m = new Date(f.modifiedTime); if (m >= de && m < ate) out.push({ nome: f.name, u: f.webViewLink, quem: (f.lastModifyingUser || {}).displayName || "", em: f.modifiedTime, novo: new Date(f.createdTime) >= de }); } });
+    } while (tok);
+  }
+  return out.sort((a, b) => b.em.localeCompare(a.em));
+}
+
+/* Horas: soma por pessoa de uma lista [{email, dia, horas, tarefa}] e compara com a meta semanal. */
+const fmtH = n => (Math.round(n * 10) / 10).toString().replace(".", ",");
+function horasPor(c, rows, meta) {
+  const por = {}; (c.equipa || []).forEach(m => por[lc(m.email)] = { nome: m.nome, h: 0, tarefas: [] });
+  (rows || []).forEach(r => { const p = por[lc(r.email)]; if (!p) return; p.h += Number(r.horas) || 0; if (r.tarefa) p.tarefas.push(r); });
+  const tot = Object.values(por).reduce((a, p) => a + p.h, 0), m2 = (c.equipa || []).length * meta;
+  return { por, tot, meta: m2, pct: m2 ? Math.round(tot / m2 * 100) : 0 };
+}
